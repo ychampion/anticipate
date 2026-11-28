@@ -1,4 +1,4 @@
-# Architecture (one page)
+# Architecture
 
 **Goal.** Show the shopper the right product before they finish, never show a wrong one, and
 search as little as possible. The scorer pays 0.4 for a right final answer, plus 0.6 x the share
@@ -55,7 +55,7 @@ shown and 0.02 per extra search.
   parser can be shown correct (300/300 gold filters on dev); only the gate is statistical.
 * **Safety under unknown wording.** An unknown word adds no constraint, so the candidate set only
   grows. Across 1,500 test requests no wrong commit came from an unknown word. The build-time
-  extension raised accuracy on unseen wording from 0.773 to 0.878 (score 36.3 to 42.0) and left
+  extension raised accuracy on unseen wording from 0.773 to 0.882 (score 36.3 to 42.1) and left
   dev and stress unchanged.
 * **Cost.** No model calls at run time, no network, one search per request: about 4 ms of CPU per
   request. The model's work is done once, at build time.
