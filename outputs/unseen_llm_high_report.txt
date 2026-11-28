@@ -1,0 +1,21 @@
+agent               agent.py
+requests            600   (unseen.jsonl)
+accuracy            0.980
+wrong commits       9 in 9 requests
+earliness           2.16 words before the end (14.7% of the request)
+searches/request    1.04   (wasted 0.04)
+latency             0.15 ms/word, p95 0.75 ms
+SCORE               46.5
+
+by tag              n    accuracy  wrong  earliness  score
+  code_mixed          98    0.990      0     13.5%    47.6
+  correction         118    0.966      9     11.2%    37.4
+  late_constraint    109    0.982      0     14.6%    48.0
+  plain              310    0.984      0     16.1%    49.0
+
+filters you reported at the last word, vs the gold ones (600 requests):
+  category 0.82  colour 0.78  size 0.99  brand 1.00  max_price 1.00
+
+per-request results: (not kept; same as unseen_llm_results.jsonl except 2 requests)
+[llm] 114 calls, 43939 in / 11453 out tokens, $0.405
+(command: AGENTX_LLM=1 AGENTX_LLM_EFFORT=high AGENTX_LLM_BUDGET=2.5 python evaluate.py --agent agent.py --data stress/unseen.jsonl --no-baseline; claude-opus-5-5)

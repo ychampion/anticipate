@@ -1,0 +1,20 @@
+agent               agent.py
+requests            600   (unseen.jsonl)
+accuracy            0.978
+wrong commits       9 in 9 requests
+earliness           2.16 words before the end (14.7% of the request)
+searches/request    1.06   (wasted 0.06)
+latency             0.31 ms/word, p95 1.24 ms
+SCORE               46.4
+
+by tag              n    accuracy  wrong  earliness  score
+  code_mixed          98    0.990      0     13.5%    47.6
+  correction         118    0.975      9     11.2%    37.5
+  late_constraint    109    0.982      0     14.6%    48.0
+  plain              310    0.977      0     16.1%    48.7
+
+filters you reported at the last word, vs the gold ones (600 requests):
+  category 0.82  colour 0.78  size 0.99  brand 1.00  max_price 1.00
+
+per-request results: outputs/unseen_llm_results.jsonl
+[llm] 112 calls, 47757 in / 8334 out tokens, $0.358

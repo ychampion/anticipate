@@ -1,0 +1,19 @@
+agent               agent.py
+requests            600   (stress.jsonl)
+accuracy            1.000   (baseline 0.530)
+wrong commits       8 in 8 requests
+earliness           2.92 words before the end (19.6% of the request)
+searches/request    1.03   (wasted 0.03)
+latency             0.26 ms/word, p95 1.12 ms
+SCORE               50.3   (baseline 20.3)
+
+by tag              n    accuracy  wrong  earliness  score
+  code_mixed          98    1.000      2     20.3%    50.0
+  correction         113    1.000      8     15.3%    41.8
+  late_constraint    112    1.000      0     21.3%    52.8
+  plain              313    1.000      0     19.9%    51.9
+
+filters you reported at the last word, vs the gold ones (600 requests):
+  category 1.00  colour 1.00  size 1.00  brand 1.00  max_price 1.00
+
+per-request results: outputs/stress_results.jsonl

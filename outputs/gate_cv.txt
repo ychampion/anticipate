@@ -1,0 +1,6 @@
+min EV -0.02: held-out score 46.3  wrong 10  earliness 0.161  accuracy 1.000
+min EV +0.00: held-out score 45.7  wrong 10  earliness 0.152  accuracy 1.000
+min EV +0.01: held-out score 45.6  wrong 10  earliness 0.149  accuracy 1.000
+min EV +0.02: held-out score 45.4  wrong 9  earliness 0.140  accuracy 1.000
+min EV +0.03: held-out score 45.2  wrong 9  earliness 0.138  accuracy 1.000
+min EV +0.05: held-out score 43.6  wrong 7  earliness 0.100  accuracy 1.000
