@@ -81,7 +81,6 @@ our generator, not real shoppers (see README).
 
 - A typed decision model in the resolver, such as TypeSafe's Jev (released September 2026; returns a schema-bound
   choice with a probability). Its output shape matches the resolver's task, picking one of the products left, and
-  a calibrated probability could feed the commit gate at ambiguous points. Not used now: it needs a hosted key,
-  it is in early access, and its speed and calibration claims have not been measured by us.
+  a calibrated probability could feed the commit gate at ambiguous points.
 - A schema-constrained resolver reply (an enum of the candidate ids plus a confidence), so the
   resolver can abstain below a threshold rather than return free text that we parse.
