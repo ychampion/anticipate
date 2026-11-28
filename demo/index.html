@@ -3,187 +3,275 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anticipate: a shopping agent that reads ahead</title>
+<title>Anticipate</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#f4f3ef; --panel:#eae8e1; --ink:#1b1b19; --muted:#6c6a63; --ok:#1f6f43; --warn:#9a5b00; --line:#d9d6cc; }
+  :root {
+    --ground:#f3f3f1; --fill:#e7e7e4; --fill-2:#dcdcd8; --ink:#141414; --muted:#5d5d59;
+    --accent:#0b6e4f; --accent-ink:#ffffff; --radius:6px;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 Geist, system-ui, sans-serif; }
-  main { max-width:1080px; margin:0 auto; padding:40px 28px 60px; }
-  h1 { font-size:26px; font-weight:600; letter-spacing:-0.01em; margin:0 0 4px; }
-  .sub { color:var(--muted); margin:0 0 28px; }
-  .bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:22px; }
-  input { flex:1; min-width:280px; font:inherit; padding:12px 14px; border:0; background:var(--panel); color:var(--ink); border-radius:6px; outline:none; }
-  input:focus, input:focus-visible { background:#dedacf; }
-  button:focus-visible { background:#3a3a36; }
-  button.alt:focus-visible { background:#d6d2c6; }
-  input::placeholder { color:var(--muted); }
-  button { font:inherit; font-weight:500; padding:12px 16px; border:0; border-radius:6px; background:var(--ink); color:var(--bg); cursor:pointer; }
-  button.alt { background:var(--panel); color:var(--ink); }
-  button:disabled { opacity:.45; cursor:default; }
-  .grid { display:grid; grid-template-columns: 1.3fr 1fr; gap:16px; }
-  .panel { background:var(--panel); border-radius:8px; padding:18px 20px; }
-  .label { font:500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
-  .words { font-size:22px; line-height:1.6; min-height:72px; }
-  .words span { padding:1px 3px; border-radius:3px; }
-  .words span.c { background:var(--ink); color:var(--bg); }
-  .words span.after { color:var(--muted); }
-  table { width:100%; border-collapse:collapse; font-family:"Geist Mono", ui-monospace, monospace; font-size:13px; }
-  td { padding:6px 0; border-bottom:1px solid var(--line); vertical-align:top; }
-  td:first-child { color:var(--muted); width:110px; }
-  .open { color:var(--warn); }
-  .big { font-size:40px; font-weight:600; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
-  .row { display:flex; gap:28px; align-items:baseline; flex-wrap:wrap; }
-  .meter { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:8px; }
-  .meter i { display:block; height:100%; background:var(--ink); width:0; transition:width .15s; }
-  .commit { margin-top:16px; padding:14px 16px; border-radius:6px; background:#dfe9e1; color:var(--ok); display:none; }
-  .commit b { color:var(--ink); }
-  .cands div { font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; padding:5px 0; border-bottom:1px solid var(--line); }
-  .examples { margin-top:24px; color:var(--muted); font-size:13px; }
-  .examples a { color:var(--ink); cursor:pointer; text-decoration:underline; text-underline-offset:3px; margin-right:14px; }
-  .wide { grid-column:1 / -1; }
-  .tl { display:flex; gap:3px; align-items:flex-end; overflow-x:auto; padding-bottom:4px; min-height:118px; }
-  .tl .col { flex:0 0 auto; width:46px; display:flex; flex-direction:column; align-items:center; gap:4px; }
-  .tl .bar { width:100%; background:#cfcbbf; border-radius:3px 3px 0 0; position:relative; }
-  .tl .bar.one { background:var(--ok); }
-  .tl .bar.cm { background:var(--ink); }
-  .tl .n { font:500 11px/1 "Geist Mono", ui-monospace, monospace; color:var(--muted); }
-  .tl .w { font:12px/1.2 "Geist Mono", ui-monospace, monospace; max-width:46px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink); }
-  .tl .col.cm .w { font-weight:600; }
-  .why { margin-top:10px; color:var(--ink); font-size:13.5px; }
-  .why .k { font-family:"Geist Mono", ui-monospace, monospace; font-size:12.5px; }
-  @media (max-width:820px) { .grid { grid-template-columns:1fr; } }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--ground); color:var(--ink); font:400 15px/1.55 Geist, "Helvetica Neue", Arial, sans-serif; }
+  .mono { font-family:"Geist Mono", ui-monospace, Menlo, Consolas, monospace; font-variant-numeric:tabular-nums; }
+  main { max-width:1180px; margin:0 auto; padding:36px 32px 48px; }
+
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:24px; flex-wrap:wrap; margin-bottom:28px; }
+  .mark { font-size:20px; font-weight:600; letter-spacing:-0.01em; margin:0; }
+  .tag { color:var(--muted); margin:2px 0 0; }
+  .facts { color:var(--muted); font-size:13px; margin:0; }
+
+  .ask { display:flex; gap:8px; }
+  .ask input { flex:1; min-width:0; font:inherit; font-size:16px; padding:14px 16px; border:0; border-radius:var(--radius);
+               background:var(--fill); color:var(--ink); outline:none; }
+  .ask input::placeholder { color:var(--muted); }
+  .ask input:focus { background:var(--fill-2); }
+  button { font:inherit; font-weight:500; border:0; border-radius:var(--radius); cursor:pointer; min-height:48px; padding:0 20px; }
+  .go { background:var(--ink); color:var(--ground); }
+  .go:focus-visible, .go:hover { background:#2e2e2c; outline:none; }
+  .talk { background:var(--fill); color:var(--ink); }
+  .talk:focus-visible, .talk:hover { background:var(--fill-2); outline:none; }
+  .talk.on { background:var(--accent); color:var(--accent-ink); }
+  button:disabled { opacity:.5; cursor:default; }
+
+  .try { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 18px; margin:14px 0 0; padding:0; list-style:none; font-size:14px; color:var(--muted); }
+  .try button { min-height:32px; padding:0; background:none; color:var(--ink); font-weight:400; text-align:left;
+                text-decoration:underline; text-decoration-color:#b9b9b4; text-underline-offset:4px; }
+  .try button:hover, .try button:focus-visible { text-decoration-color:var(--ink); outline:none; }
+
+  .stage { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:48px; margin-top:44px; align-items:start; }
+
+  .sentence { display:flex; flex-wrap:wrap; gap:14px 10px; min-height:132px; align-content:flex-start; }
+  .w { display:inline-flex; flex-direction:column; align-items:flex-start; }
+  .w b { font-weight:500; font-size:34px; line-height:1.15; letter-spacing:-0.015em; padding:0 4px; margin:0 -4px; border-radius:4px; }
+  .w i { font-style:normal; font-size:12px; line-height:1; color:var(--muted); margin-top:6px; min-height:12px; }
+  .w.one i { color:var(--ink); font-weight:500; }
+  .w.hold b { text-decoration:underline dashed #8a8a85 2px; text-underline-offset:7px; }
+  .w.hit b { background:var(--accent); color:var(--accent-ink); }
+  .w.hit i { color:var(--accent); font-weight:500; }
+  .w.late b { color:#9a9a95; }
+  .empty { font-size:34px; line-height:1.2; letter-spacing:-0.015em; color:#a3a39e; margin:0; max-width:22ch; }
+
+  .why { margin:28px 0 0; max-width:64ch; }
+  .why .mono { display:block; margin-top:6px; font-size:13px; color:var(--muted); }
+  .heard { margin:22px 0 0; display:flex; flex-wrap:wrap; gap:6px 22px; font-size:14px; }
+  .heard span { color:var(--muted); }
+  .heard em { font-style:normal; color:var(--ink); }
+  .heard .open em { color:var(--muted); }
+
+  .answer { background:var(--fill); border-radius:var(--radius); padding:28px; }
+  .answer h2 { font-size:15px; font-weight:500; color:var(--muted); margin:0 0 18px; }
+  .count { font-size:44px; line-height:1; font-weight:600; letter-spacing:-0.02em; margin:0; }
+  .count + p { margin:6px 0 18px; color:var(--muted); }
+  .list { list-style:none; margin:0; padding:0; font-size:14px; }
+  .list li { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-top:1px solid var(--fill-2); }
+  .list li span:last-child { color:var(--muted); white-space:nowrap; }
+  .product { display:grid; grid-template-columns:56px 1fr; gap:16px; align-items:start; }
+  .swatch { width:56px; height:56px; border-radius:var(--radius); }
+  .swatch.light { border:1px solid #cfcfca; } /* taste-skill-ignore: a white swatch needs an edge */
+  .product h3 { font-size:20px; line-height:1.25; font-weight:600; letter-spacing:-0.01em; margin:0; }
+  .product .meta { color:var(--muted); margin:4px 0 0; }
+  .price { font-size:44px; line-height:1; font-weight:600; letter-spacing:-0.02em; margin:24px 0 0; }
+  .when { margin:16px 0 0; }
+  .when strong { color:var(--accent); font-weight:600; }
+  .check { margin:6px 0 0; color:var(--muted); font-size:14px; }
+  .idle { color:var(--muted); margin:0; }
+
+  footer { margin-top:56px; color:var(--muted); font-size:13px; }
+
+  @media (max-width:880px) {
+    main { padding:24px 20px 40px; }
+    .stage { grid-template-columns:1fr; gap:32px; margin-top:32px; }
+    .w b, .empty { font-size:26px; }
+    .count, .price { font-size:36px; }
+  }
+  @media (max-width:520px) {
+    .ask { flex-wrap:wrap; }
+    .ask input { flex-basis:100%; }
+    .ask button { flex:1; }
+  }
 </style>
 </head>
 <body>
 <main>
-  <h1>Anticipate</h1>
-  <p class="sub">A shopping agent that finds the product before you finish asking. Speak, or type and replay word by word.</p>
-  <div class="bar">
-    <input id="text" placeholder="e.g. show me olive Urbanyx size 6 UK slides not more than seven hundred">
-    <button id="play">Replay</button>
-    <button id="mic" class="alt">Speak</button>
-  </div>
-  <div class="grid">
-    <section class="panel">
-      <div class="label">Heard so far</div>
-      <div class="words" id="words"></div>
-      <div class="commit" id="commit"></div>
-    </section>
-    <section class="panel">
-      <div class="label">Agent state</div>
-      <div class="row">
-        <div><div class="big" id="ncand">-</div><div class="label" style="margin:4px 0 0">products left</div></div>
-        <div><div class="big" id="conf">-</div><div class="label" style="margin:4px 0 0">confidence</div></div>
-        <div><div class="big" id="searches">0</div><div class="label" style="margin:4px 0 0">searches</div></div>
+  <header>
+    <div>
+      <h1 class="mark">Anticipate</h1>
+      <p class="tag">Finds the product while you are still asking.</p>
+    </div>
+    <p class="facts">1,074 products · the same agent the benchmark scores</p>
+  </header>
+
+  <form class="ask" id="ask">
+    <input id="text" aria-label="Shopping request" autocomplete="off"
+           placeholder="Type a request, or press Speak and say it">
+    <button class="go" id="play" type="submit">Play</button>
+    <button class="talk" id="mic" type="button">Speak</button>
+  </form>
+  <ul class="try" id="try">
+    <li>Try:</li>
+    <li><button type="button">show me olive Urbanyx size 6 UK slides not more than seven hundred nothing too flashy</button></li>
+    <li><button type="button">Mehrin white dress max 1k, small. no, change that to extra small</button></li>
+    <li><button type="button">mujhe gulabi Mehrin dress XS saadhe teen hazaar tak chahiye</button></li>
+  </ul>
+
+  <section class="stage">
+    <div>
+      <div class="sentence" id="sentence" aria-live="polite">
+        <p class="empty">Each word you say appears here with the number of products it leaves.</p>
       </div>
-      <div class="meter"><i id="meter"></i></div>
-      <p style="margin:10px 0 0;color:var(--muted);font-size:13px" id="state">waiting for words</p>
-    </section>
-    <section class="panel">
-      <div class="label">Filters it predicts</div>
-      <table id="filters"></table>
-    </section>
-    <section class="panel">
-      <div class="label">Still possible</div>
-      <div class="cands" id="cands"></div>
-    </section>
-    <section class="panel wide">
-      <div class="label">Products left after each word &middot; green: only one fits &middot; black: committed</div>
-      <div class="tl" id="tl"></div>
-      <div class="why" id="why"></div>
-    </section>
-  </div>
-  <div class="examples">Try:
-    <a>Mehrin white dress max 1k, small. no, change that to extra small</a>
-    <a>mujhe gulabi Mehrin dress XS saadhe teen hazaar tak chahiye</a>
-    <a>hey, do you have any black oops, grey size M hooded sweatshirt by Urbanyx, for under 1.1k for the gym</a>
-  </div>
+      <p class="why" id="why"></p>
+      <div class="heard" id="heard"></div>
+    </div>
+    <aside class="answer" id="answer" aria-live="polite">
+      <h2>Answer</h2>
+      <p class="idle">The product shows here once only one fits and a change of mind is unlikely.</p>
+    </aside>
+  </section>
+
+  <footer id="foot">Searches this request: 0</footer>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const post = (p, b) => fetch(p, {method:"POST", body: JSON.stringify(b||{})}).then(r => r.json());
-const STATES = {plain:"unique and no sign of a change: commit when the gain beats the risk",
-  complete:"everything said; watching for a last-second correction", pause:"a pause: people correct themselves here",
-  complete_pause:"request complete then a pause: the riskiest moment, holding", introducer:"a value is about to be named",
-  resolved:"a correction already happened; a second one is rare", pending:"correction heard, waiting for the new value"};
-let words = [], commitAt = null, hist = [];
-const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
-const fmt = x => (x >= 0 ? "+" : "") + x.toFixed(2);
-function gateText(g) {
-  if (!g) return "";
-  if (g.state === "pending") return "A correction was just heard and its new value hasn't come yet, so the agent waits.";
-  return '<span class="k">P(no later change) ' + g.p.toFixed(2) + ' · gain ' + g.p.toFixed(2) + '×0.6×' + g.share.toFixed(2) +
-    ' − ' + (1 - g.p).toFixed(2) + ' = ' + fmt(g.ev) + (g.ev > g.min_ev ? ' &gt; ' : ' ≤ ') + g.min_ev.toFixed(1) + '</span>';
-}
-function drawTimeline() {
-  const max = Math.log(301);
-  $("tl").innerHTML = hist.map((h, i) => {
-    const n = h.n, hgt = n === null ? 4 : 10 + 70 * Math.log(n + 1) / max;
-    const cls = i === commitAt ? "cm" : n === 1 ? "one" : "";
-    return '<div class="col ' + (i === commitAt ? "cm" : "") + '"><span class="n">' + (n === null ? "" : n) +
-      '</span><div class="bar ' + cls + '" style="height:' + hgt.toFixed(0) + 'px"></div><span class="w" title="' +
-      h.w.replace(/"/g, "&quot;") + '">' + h.w.replace(/</g, "&lt;") + '</span></div>';
+const post = (p, b) => fetch(p, {method:"POST", body: JSON.stringify(b || {})}).then(r => r.json());
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const rupees = n => "₹" + Number(n).toLocaleString("en-IN");
+const SWATCH = {black:"#161616", navy:"#1f2a44", grey:"#8b8d90", blue:"#2f5fb3", white:"#fbfbf9", olive:"#6b6a32",
+  red:"#b3261e", maroon:"#6d1a24", green:"#2e7d4f", beige:"#d9c8a9", brown:"#6b4a2f", yellow:"#e8c33a",
+  pink:"#e79bb4", tan:"#c39a6b", gold:"#c9a227", silver:"#c4c6c8"};
+const REASON = {
+  plain:"one product fits and nothing suggests a change is coming",
+  complete:"everything has been said; a last-second change is the only risk left",
+  pause:"the shopper paused, and people often correct themselves after a pause",
+  complete_pause:"the request sounds complete and the shopper paused, which is exactly where people say “no, change that”",
+  introducer:"this word leads into a new detail, not a change to an old one",
+  resolved:"a correction already happened, and a second one is rare",
+  pending:"a correction was just heard and its new value has not come yet"};
+
+let hist = [], commitAt = null, total = null, committed = null, searches = 0;
+
+function drawSentence() {
+  const el = $("sentence");
+  if (!hist.length) { el.innerHTML = '<p class="empty">Each word you say appears here with the number of products it leaves.</p>'; return; }
+  el.innerHTML = hist.map((h, i) => {
+    let cls = "w";
+    if (h.n === 1) cls += " one";
+    if (i === commitAt) cls += " hit";
+    else if (commitAt !== null && i > commitAt) cls += " late";
+    else if (h.n === 1 && commitAt === null) cls += " hold";
+    const n = h.n === null ? "" : h.n;
+    return '<span class="' + cls + '"><b>' + esc(h.w) + '</b><i class="mono">' + n + '</i></span>';
   }).join("");
-  $("tl").scrollLeft = $("tl").scrollWidth;
 }
 
-function render(s) {
-  const w = $("words"); w.innerHTML = "";
-  s.words.forEach((x, i) => { const e = document.createElement("span");
-    e.textContent = x + " "; if (commitAt !== null && i === commitAt) e.className = "c";
-    else if (commitAt !== null && i > commitAt) e.className = "after"; w.appendChild(e); });
-  $("ncand").textContent = s.candidates === null ? "-" : s.candidates;
-  $("searches").textContent = s.searches;
-  const c = s.out && s.out.confidence; $("conf").textContent = c ? c.toFixed(2) : "-";
-  $("meter").style.width = ((c || 0) * 100) + "%";
-  $("state").textContent = s.out && s.out.state ? STATES[s.out.state] || s.out.state : (s.candidates > 1 ? "narrowing down" : "listening");
-  const rows = ["category","colour","size","brand","max_price"].map(k => {
-    let v = s.constraints[k]; const open = s.open.includes(k);
-    v = v === null ? "any" : Array.isArray(v) ? v.join(" or ") : v;
-    return '<tr><td>' + k.replace("_"," ") + '</td><td class="' + (open ? "open" : "") + '">' + v + (open ? "  (still being said)" : "") + '</td></tr>'; });
-  $("filters").innerHTML = rows.join("");
-  $("cands").innerHTML = (s.top || []).map(p => '<div>' + p.product_id + '  ' + p.title + (p.size ? ' · ' + p.size : '') + ' · ₹' + p.price + '</div>').join("") || '<div style="color:var(--muted)">search runs once two filters are known</div>';
+function drawHeard(s) {
+  const names = {category:"Category", colour:"Colour", size:"Size", brand:"Brand", max_price:"Under"};
+  const parts = Object.keys(names).map(k => {
+    let v = s.constraints[k]; if (v === null) return "";
+    const open = s.open.includes(k);
+    v = Array.isArray(v) ? v.join(" or ") : (k === "max_price" ? rupees(v) : v);
+    return '<span class="' + (open ? "open" : "") + '">' + names[k] + ' <em>' + esc(v) + (open ? ", still being said" : "") + '</em></span>';
+  }).filter(Boolean);
+  $("heard").innerHTML = parts.join("");
 }
 
-async function start() { commitAt = null; hist = []; $("why").innerHTML = ""; drawTimeline(); $("commit").style.display = "none"; render(await post("/start")); }
-async function feed(word, i) {
-  const s = await post("/word", {word});
-  if (s.out && s.out.commit && commitAt === null) {
-    commitAt = i; const p = (s.top || [])[0];
-    $("commit").style.display = "block";
-    $("commit").innerHTML = "Showing <b>" + (p ? p.title + (p.size ? " (size " + p.size + ")" : "") + ", ₹" + p.price : s.out.commit) + "</b> at word " + (i + 1) + " (" + s.ms + " ms)";
-    $("why").innerHTML = "Committed at <b>" + word.replace(/</g, "&lt;") + "</b>: only one product fits every reading of the words so far, so it can only be wrong if the shopper changes something already said. " +
-      cap(STATES[s.gate.state] || s.gate.state) + ". " + gateText(s.gate);
-  } else if (commitAt === null && s.gate) {
-    $("why").innerHTML = "One product fits, holding: " + (STATES[s.gate.state] || s.gate.state) + ". " + gateText(s.gate);
-  } else if (commitAt === null) {
-    $("why").innerHTML = s.candidates === null ? "Listening: one search runs once two filters are known." :
-      s.candidates + " products still fit" + (s.open.length ? ", and " + s.open.join(", ").replace("_", " ") + " is still being said" : "") + ".";
+function gateLine(g) {
+  if (!g || g.state === "pending") return "";
+  return '<span class="mono">P(no later change) ' + g.p.toFixed(2) + ' · gain ' + g.p.toFixed(2) + ' × 0.6 × ' + g.share.toFixed(2) +
+    ' − ' + (1 - g.p).toFixed(2) + ' = ' + (g.ev >= 0 ? "+" : "") + g.ev.toFixed(2) + (g.ev > g.min_ev ? " > " : " ≤ ") + g.min_ev.toFixed(1) + '</span>';
+}
+
+function productHTML(p) {
+  const hex = SWATCH[p.colour] || "#999";
+  const light = ["white", "beige", "silver", "yellow"].includes(p.colour);
+  return '<div class="product"><div class="swatch' + (light ? " light" : "") + '" style="background:' + hex + '" title="' + esc(p.colour) + '"></div>' +
+    '<div><h3>' + esc(p.title) + '</h3><p class="meta">' + esc([p.brand, p.category, p.colour, p.size ? "size " + p.size : ""].filter(Boolean).join(" · ")) + '</p></div></div>' +
+    '<p class="price">' + rupees(p.price) + '</p>';
+}
+
+function drawAnswer(s) {
+  const a = $("answer");
+  if (committed) {
+    const early = total !== null ? total - (commitAt + 1) : null;
+    a.innerHTML = '<h2>Answer</h2>' + productHTML(committed) +
+      '<p class="when">' + (early === 0 ? 'Shown on the last word, once the change was heard.' : 'Shown at word ' + (commitAt + 1) + (early !== null ? ', <strong>' + early + ' word' + (early === 1 ? "" : "s") + ' before you finished</strong>' : "") + '.') + '</p>' +
+      (s && s.checkText ? '<p class="check">' + s.checkText + '</p>' : "");
+    return;
   }
-  hist.push({w: word, n: s.candidates}); drawTimeline();
-  render(s);
+  if (!s || s.candidates === null) {
+    a.innerHTML = '<h2>Answer</h2><p class="idle">' + (hist.length ? "Listening. One search runs as soon as two details are known." :
+      "The product shows here once only one fits and a change of mind is unlikely.") + '</p>';
+    return;
+  }
+  const items = (s.top || []).slice(0, 4).map(p => '<li><span>' + esc(p.title) + (p.size ? " · " + esc(p.size) : "") + '</span><span>' + rupees(p.price) + '</span></li>').join("");
+  const more = s.candidates > 4 ? '<li><span>and ' + (s.candidates - 4) + ' more</span><span></span></li>' : "";
+  a.innerHTML = '<h2>Answer</h2><p class="count mono">' + s.candidates + '</p><p>' + (s.candidates === 1 ? "product fits. Holding until it is safe." : "products still fit") + '</p>' +
+    '<ul class="list">' + items + more + '</ul>';
 }
-async function finish(n) {
-  const s = await post("/finish");
-  if (commitAt === null) { $("commit").style.display = "block"; $("commit").innerHTML = "Answer after the full request: <b>" + s.final + "</b>"; }
-  else if (s.final !== s.committed) { $("commit").innerHTML += "<br>Final check changed the answer to <b>" + s.final + "</b>"; }
-  else { $("commit").innerHTML += "<br>Checked against all " + n + " words: confirmed."; }
-}
-async function replay(text) {
-  $("play").disabled = true; await start();
-  const ws = text.trim().split(/\s+/);
-  for (let i = 0; i < ws.length; i++) { await feed(ws[i], i); await new Promise(r => setTimeout(r, 420)); }
-  await finish(ws.length); $("play").disabled = false;
-}
-$("play").onclick = () => $("text").value.trim() && replay($("text").value);
-$("text").addEventListener("keydown", e => { if (e.key === "Enter") $("play").click(); });
-document.querySelectorAll(".examples a").forEach(a => a.onclick = () => { $("text").value = a.textContent; replay(a.textContent); });
 
-// Voice: browser speech-to-text; interim results feed new words as they are recognised.
+function drawWhy(s, word) {
+  const g = s.gate;
+  if (commitAt !== null && word === null) return;
+  let t;
+  if (s.out && s.out.commit && commitAt === hist.length - 1) {
+    t = 'Shown at “' + esc(word) + '”: only one product fits every reading of the words so far, so it can be wrong only if you change something already said. Here ' + REASON[g.state] + '.' + gateLine(g);
+  } else if (commitAt !== null) {
+    return;
+  } else if (g) {
+    t = 'One product fits, but the agent waits: ' + REASON[g.state] + '.' + gateLine(g);
+  } else if (s.candidates === null) {
+    t = hist.length ? "Listening for two details before the first search." : "";
+  } else {
+    t = s.candidates + ' products fit the words so far' + (s.open.length ? ', and the ' + s.open.join(", ").replace("_", " ") + ' is still being said' : '') + '.';
+  }
+  $("why").innerHTML = t;
+}
+
+async function start() {
+  hist = []; commitAt = null; committed = null; total = null;
+  const s = await post("/start");
+  searches = s.searches; drawSentence(); drawHeard(s); drawAnswer(null); $("why").innerHTML = "";
+  $("foot").textContent = "Searches this request: 0";
+}
+
+async function feed(word) {
+  const s = await post("/word", {word});
+  hist.push({w: word, n: s.candidates});
+  if (s.out && s.out.commit && commitAt === null) {
+    commitAt = hist.length - 1;
+    committed = (s.top || []).find(p => p.product_id === s.out.commit) || {title: s.out.commit, price: 0};
+  }
+  drawSentence(); drawHeard(s); drawWhy(s, word); drawAnswer(s);
+  $("foot").textContent = "Searches this request: " + s.searches + " · last word took " + s.ms + " ms";
+}
+
+async function finish() {
+  const s = await post("/finish");
+  total = hist.length;
+  if (committed) {
+    s.checkText = s.final === committed.product_id ? "Checked against all " + total + " words: confirmed." :
+      "The final check changed the answer to " + esc(s.final) + ".";
+    drawAnswer(s);
+  } else {
+    const p = (s.top || []).find(x => x.product_id === s.final);
+    $("answer").innerHTML = '<h2>Answer after the full request</h2>' + (p ? productHTML(p) : '<p class="idle">' + esc(s.final || "No match") + '</p>');
+  }
+}
+
+const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+async function play(text) {
+  const ws = text.trim().split(/\s+/).filter(Boolean); if (!ws.length) return;
+  $("play").disabled = true; await start();
+  for (const w of ws) { await feed(w); await sleepMs(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420); }
+  await finish(); $("play").disabled = false;
+}
+$("ask").onsubmit = e => { e.preventDefault(); play($("text").value); };
+document.querySelectorAll("#try button").forEach(b => b.onclick = () => { $("text").value = b.textContent; play(b.textContent); });
+
+// Voice: the browser's speech-to-text; each word is sent as soon as it is stable.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (!SR) { $("mic").disabled = true; $("mic").title = "Speech recognition needs Chrome or Edge"; }
+if (!SR) { $("mic").disabled = true; $("mic").title = "Speech needs Chrome or Edge"; }
 let rec = null, sent = 0, listening = false;
 $("mic").onclick = async () => {
   if (listening) { rec.stop(); return; }
@@ -191,13 +279,12 @@ $("mic").onclick = async () => {
   rec.onresult = async ev => {
     const text = Array.from(ev.results).map(r => r[0].transcript).join(" ");
     const ws = text.trim().split(/\s+/).filter(Boolean);
-    // only words that are stable: all but the last interim word
     const stable = ev.results[ev.results.length - 1].isFinal ? ws.length : ws.length - 1;
-    for (; sent < stable; sent++) await feed(ws[sent], sent);
+    for (; sent < stable; sent++) await feed(ws[sent]);
     $("text").value = text;
   };
-  rec.onend = async () => { listening = false; $("mic").textContent = "Speak"; await finish(sent); };
-  rec.start(); listening = true; $("mic").textContent = "Stop";
+  rec.onend = async () => { listening = false; $("mic").textContent = "Speak"; $("mic").classList.remove("on"); await finish(); };
+  rec.start(); listening = true; $("mic").textContent = "Stop"; $("mic").classList.add("on");
 };
 start();
 </script>

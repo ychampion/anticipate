@@ -150,7 +150,7 @@ class Agent:
         return {"words": self.words, "constraints": cons, "open": sorted(rd.open_fields),
                 "corrections": rd.corrections, "searches": self.searches,
                 "candidates": None if cands is None else len(cands),
-                "top": [{k: p[k] for k in ("product_id", "title", "size", "price")} for p in (cands or [])[:5]],
+                "top": [{k: p[k] for k in ("product_id", "title", "brand", "category", "colour", "size", "price")} for p in (cands or [])[:5]],
                 "committed": self.committed, "gate": self.last_gate}
 
     # -- searching -------------------------------------------------------------------------------
