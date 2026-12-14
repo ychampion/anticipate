@@ -37,9 +37,9 @@ INTRODUCERS = {"only", "from", "by", "in", "size", "uk", "waist", "budget", "und
 TABLE_PATH = Path(__file__).with_name("gate_table.json")
 STATES = ("resolved", "addition", "projected", "boundary", "complete_pause", "pause", "introducer", "complete", "plain")
 PRICE_START = L.PRICE_CUES | {"up"} | set(L.HI_FIXED) | set(L.HI_FRACTIONS)
+PRICE_LINKS = PRICE_START | L.MIN_CUES | {word for phrase in L.PRICE_PHRASES for word in phrase}
 REPAIR_START = {"no", "not", "or", "i", "my", "hold", "change"}
-CONTINUATIONS = ((INTRODUCERS | PRICE_START | L.HI_PRICE_AFTER | set(L.EN_UNITS) | set(L.HI_NUMS)
-                  | {word for phrase in L.PRICE_PHRASES for word in phrase}) - SOFT_CUES)
+CONTINUATIONS = (INTRODUCERS | PRICE_LINKS | L.HI_PRICE_AFTER | set(L.EN_UNITS) | set(L.HI_NUMS)) - SOFT_CUES
 
 
 class Features(NamedTuple):
@@ -177,9 +177,16 @@ class Gate:
         if current.hard_stop or current.text in REPAIR_START:
             return "boundary", 0
         if rd.corrections > 0:
-            if current.stop and t == onset:
+            if current.stop and t == onset and rd.repair != "settled":
+                return "boundary", 0
+            if (rd.repair == "reopened" and not current.complete
+                    and (rd.ends_value or current.stop or current.text in L.ADDITIONS or current.text in L.FIELD_NAMES
+                         or current.text in L.SIZE_CUES or current.text in L.COLOUR_WORDS)):
                 return "boundary", 0
             return "resolved", min(t - onset, 2)
+        if (not rd.ends_value and current.text not in PRICE_LINKS
+                and any(word.text in REPAIR_START for word in history[onset - 1:-1])):
+            return "boundary", 0
         pauses = [k for k in range(onset, t + 1) if history[k - 1].stop]
         if rd.addition and not current.stop and not current.projected:
             return "addition", 0

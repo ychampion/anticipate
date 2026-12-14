@@ -338,3 +338,66 @@ class DedicatedSizes(Requests):
         commits, product = self.ask("Find Northweft blue jeans under 32 hundred, waist 36")
         self.assertEqual(product["size"], "36")
         self.assertEqual([pid for _, pid in commits], [product["product_id"]])
+
+
+class RepairScope(Requests):
+    def check_timing(self, prefix, size, colour=None):
+        with self.subTest(prefix=prefix):
+            commits, product = self.ask(prefix + " under 3300 for the festival")
+            self.assertEqual(self.agent.outcome["status"], "exact")
+            self.assertEqual(product["size"], size)
+            if colour:
+                self.assertEqual(product["colour"], colour)
+            self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+    def test_inline_replacement_closes_the_slot(self):
+        for brand, shade, item, first, size in [
+            ("Northweft", "lime", "tee", "XL", "L"), ("Northweft", "blush", "shirt", "XS", "S"),
+            ("Mehrin", "mustard", "kurta", "XS", "XL"), ("Tanaro", "dhani", "kurta", "S", "L"),
+            ("Strydo", "navi", "hoodie", "XXL", "XL"),
+        ]:
+            for suffix in ClauseBoundaries.suffixes:
+                prefix = f"Please show {brand} {shade}-{suffix} {item} size {first} no wait size {size},"
+                self.check_timing(prefix, size)
+
+    def test_another_filter_confirms_the_replacement(self):
+        for item, shade, colour in [
+            ("Northweft tee in green", "crimson", "red"), ("Northweft shirt in black", "bubblegum", "pink"),
+            ("Loomsy shirt in black", "shwet", "white"), ("Strydo hoodie in navy", "oxblood", "maroon"),
+            ("Strydo hoodie in maroon", "slate", "grey"),
+        ]:
+            for suffix in ClauseBoundaries.suffixes:
+                self.check_timing(f"Show me a {item}, actually {shade}-{suffix} size M,", "M", colour)
+
+    def test_repeated_pauses_do_not_close_the_slot(self):
+        for brand, shade, item in [
+            ("Northweft", "gulaabi", "shirt"), ("Northweft", "kaali", "shirt"), ("Mehrin", "haldi", "kurta"),
+            ("Strydo", "sleti", "hoodie"), ("Loomsy", "asmani", "shirt"),
+        ]:
+            for suffix in ClauseBoundaries.suffixes:
+                self.check_timing(f"{brand} {shade}-{suffix} {item} size M, sorry L, actually S", "S")
+
+    def test_reopening_an_earlier_field_can_replace_two_fields(self):
+        for item, shade, colour in [
+            ("Mehrin blue kurta", "basanti", "yellow"), ("Northweft black shirt", "fuchsia", "pink"),
+            ("Loomsy red tee", "pista", "green"), ("Northweft green tee", "cherry", "red"),
+            ("Strydo navy hoodie", "smoke", "grey"),
+        ]:
+            for suffix in ClauseBoundaries.suffixes:
+                self.check_timing(f"{item}, size L, oops {shade}-{suffix} and size M,", "M", colour)
+
+    def test_uncertain_restart_spans_more_than_one_word(self):
+        people = ("flatmate stylist seamstress clothier tailor costumer fitter outfitter housemate roommate "
+                  "dressmaker classmate workmate seatmate bandmate schoolmate teacher godmother godfather stepdad "
+                  "stepmom nephew niece bridesmaid groomsman colleague coauthor manager supervisor coach")
+        for person in people.split():
+            text = f"Can I see a Strydo olive hoodie size S, my {person} checked, sorry size M please"
+            with self.subTest(text=text):
+                commits, product = self.ask(text)
+                self.assertEqual(product["size"], "M")
+                self.assertEqual([pid for _, pid in commits], [product["product_id"]])
+
+    def test_price_phrase_is_not_a_repair(self):
+        prefix = "Can I see a Strydo olive hoodie size S, no more"
+        commits, product = self.ask(prefix + " than 1500 for my trip")
+        self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])

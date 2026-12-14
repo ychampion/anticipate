@@ -67,6 +67,7 @@ class Reading:
     restart_word: int = 0  # word index in original words after the last restart
     ends_value: bool = False
     addition: bool = False
+    repair: str = None
 
 
 class Parser:
@@ -741,7 +742,24 @@ class Parser:
                     and any(token.text in L.ADDITIONS for token in toks[mentions[-2].end + 1:mentions[-1].start])
                     and all(earlier.field != mentions[-1].field for earlier in mentions[:-1]))
         return Reading(cons, best, open_fields, corrections, last_corr, excluded, mentions, restart_at,
-                       restart_word, ends_value, addition)
+                       restart_word, ends_value, addition, _repair_span(toks, mentions, last_corr))
+
+
+def _repair_span(toks, mentions, cue):
+    """An inline replacement closes a slot; successive comma-separated values may still be a list."""
+    if cue < 0:
+        return None
+    before = [m for m in mentions if m.end < cue and not m.open and m.values]
+    after = {m.field for m in mentions if m.start > cue and not m.open and m.values}
+    if not before or not after:
+        return None
+    last = before[-1]
+    if last.field in after:
+        if len(after) > 1 or not any(token.stop for token in toks[last.end:cue]):
+            return "settled"
+    elif last.field == "size" and len(after) == 1 and any(m.field in after for m in before):
+        return "reopened"
+    return None
 
 
 def _is_correction_tail(toks, i):
