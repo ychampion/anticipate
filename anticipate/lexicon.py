@@ -134,7 +134,7 @@ COLOUR_WORDS = {
     "grey": {"grey"}, "gray": {"grey"}, "navy": {"navy"}, "olive": {"olive"}, "maroon": {"maroon"},
     "tan": {"tan"}, "gold": {"gold"}, "golden": {"gold"}, "silver": {"silver"}, "silvery": {"silver"},
     "burgundy": {"maroon"}, "wine": {"maroon"}, "charcoal": {"grey"}, "cream": {"beige"},
-    "khaki": {"beige", "olive"}, "camel": {"tan"}, "rose": {"pink"}, "mustard": {"yellow"},
+    "camel": {"tan"}, "rose": {"pink"}, "mustard": {"yellow"},
     "chrome": {"silver"}, "cyan": {"blue"}, "crimson": {"red"}, "scarlet": {"red"},
     # Hindi (romanised)
     "kaala": {"black"}, "kala": {"black"}, "kaali": {"black"}, "kali": {"black"}, "kaale": {"black"},
@@ -145,20 +145,29 @@ COLOUR_WORDS = {
     "sunehra": {"gold"}, "sunehri": {"gold"}, "chandi": {"silver"}, "chaandi": {"silver"},
     "mehroon": {"maroon"}, "mehrun": {"maroon"}, "merun": {"maroon"}, "aasmani": {"blue"}, "asmani": {"blue"},
     # less common English colour names, each mapped to every catalogue colour it could mean
-    "midnight": {"navy"}, "indigo": {"navy", "blue"}, "cobalt": {"blue"}, "sapphire": {"blue"},
-    "azure": {"blue"}, "denim-blue": {"blue"}, "teal": {"blue", "green"}, "turquoise": {"blue"},
-    "sand": {"beige"}, "sandy": {"beige"}, "nude": {"beige"}, "ivory": {"white", "beige"},
-    "offwhite": {"white", "beige"}, "off-white": {"white", "beige"}, "ecru": {"beige"},
-    "ash": {"grey"}, "slate": {"grey"}, "graphite": {"grey"}, "smoke": {"grey"}, "steel": {"silver", "grey"},
+    "midnight": {"navy"}, "cobalt": {"blue"}, "sapphire": {"blue"},
+    "azure": {"blue"}, "denim-blue": {"blue"}, "turquoise": {"blue"},
+    "sand": {"beige"}, "sandy": {"beige"}, "nude": {"beige"}, "ecru": {"beige"},
+    "ash": {"grey"}, "slate": {"grey"}, "graphite": {"grey"}, "smoke": {"grey"},
     "metallic": {"silver"}, "platinum": {"silver"}, "champagne": {"gold"},
-    "oxblood": {"maroon"}, "plum": {"maroon"}, "cherry": {"red"}, "ruby": {"red"}, "rust": {"brown", "red"},
+    "oxblood": {"maroon"}, "plum": {"maroon"}, "cherry": {"red"}, "ruby": {"red"},
     "chocolate": {"brown"}, "coffee": {"brown"}, "chestnut": {"brown"}, "mocha": {"brown"},
-    "cognac": {"tan", "brown"}, "caramel": {"tan"}, "lemon": {"yellow"}, "emerald": {"green"},
-    "mint": {"green"}, "lime": {"green"}, "sage": {"green", "olive"}, "army": {"olive"},
+    "caramel": {"tan"}, "lemon": {"yellow"}, "emerald": {"green"},
+    "mint": {"green"}, "lime": {"green"}, "army": {"olive"},
     "blush": {"pink"}, "magenta": {"pink"}, "fuchsia": {"pink"}, "peach": {"pink"},
-    "dhoosar": {"grey"}, "sleti": {"grey"}, "kaththai": {"brown"}, "baadami": {"beige", "tan"},
-    "badami": {"beige", "tan"}, "malai": {"beige"},
+    "dhoosar": {"grey"}, "sleti": {"grey"}, "kaththai": {"brown"}, "malai": {"beige"},
 }
+# Keep the hand-written order for breaking ties at finish, not for narrowing the pool.
+SHADE_CHOICES = {
+    "khaki": ("beige", "olive"), "indigo": ("navy", "blue"), "teal": ("blue", "green"),
+    "ivory": ("white", "beige"), "offwhite": ("white", "beige"), "off-white": ("white", "beige"),
+    "steel": ("silver", "grey"), "rust": ("brown", "red"), "cognac": ("tan", "brown"),
+    "sage": ("green", "olive"), "baadami": ("beige", "tan"), "badami": ("beige", "tan"),
+    "ink": ("navy", "blue", "black"), "inky": ("navy", "blue", "black"),
+    "bone": ("white", "beige"), "brick": ("red", "maroon", "brown"),
+}
+COLOUR_WORDS.update({word: set(values) for word, values in SHADE_CHOICES.items()})
+SHADE_SUFFIXES = {"hued", "toned", "tinted", "ish", "coloured", "colored", "shaded"}
 # Colour word followed by one of these is a single colour ("navy blue" is navy, not blue).
 COLOUR_ATTACH = {"navy": {"blue"}, "olive": {"green"}, "wine": {"red"}, "rose": {"pink", "gold"},
                  "maroon": {"red"}, "burgundy": {"red"}, "oxblood": {"red"}, "merlot": {"red"},
@@ -306,12 +315,6 @@ def romanise(word):
         return w
     lead, core, trail = m.groups()
     return lead + DEVANAGARI.get(_dn(core), core) + trail
-
-
-# Words that could be several catalogue colours: a set keeps every product the shopper might mean.
-for _w, _v in {"ink": {"navy", "blue", "black"}, "inky": {"navy", "blue", "black"},
-               "bone": {"white", "beige"}, "brick": {"red", "maroon", "brown"}}.items():
-    COLOUR_WORDS.setdefault(_w, _v)
 
 
 # ---- build-time extension -----------------------------------------------------------------------

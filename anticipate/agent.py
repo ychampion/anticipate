@@ -43,6 +43,21 @@ def possible_targets(candidates, rd):
     return possible
 
 
+def isolated_reading(candidates, rd):
+    """At finish a reading must isolate a row without adding a brand or tightening the budget."""
+    groups = {}
+    for product in candidates:
+        key = product["category"], product["colour"]
+        groups.setdefault(key, []).append(product)
+    singles = [group[0] for group in groups.values() if len(group) == 1]
+    if len(singles) == 1:
+        return singles[0]
+    preferred = [product for product in singles if product["colour"] == rd.best["colour"]]
+    if len(preferred) == 1:
+        return preferred[0]
+    return None
+
+
 class Agent:
     def __init__(self, tools, gate=None, max_wasted=None):
         self.tools = tools
@@ -146,6 +161,10 @@ class Agent:
         self._final_n = None if cands is None else len(cands)
         if cands is not None and len(cands) == 1:
             return cands[0]["product_id"]
+        if cands and c["colour"] and not pending_correction(rd):
+            match = isolated_reading(cands, rd)
+            if match:
+                return match["product_id"]
         release_pool = None
         after_cue = {m.field for m in rd.mentions if m.start > rd.last_correction and not m.open}
         before_cue = {m.field for m in rd.mentions if m.end < rd.last_correction and not m.open}

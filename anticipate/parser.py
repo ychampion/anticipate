@@ -51,7 +51,7 @@ class Mention:
     end: int               # index of the last token used
     open: bool = False     # could still change with the next word
     bound: float = None    # for an open price: the loosest value it can still reach
-    guess: object = None   # for an open mention: its most likely value (reporting only)
+    guess: object = None   # preferred reading; never a hard constraint
 
 
 @dataclass
@@ -103,6 +103,9 @@ class Parser:
                 out.append((w, "above", False, False))
                 w = gt.group(1)
             tk = tokenize(L.romanise(w))
+            base, _, suffix = tk.text.rpartition("-")
+            if suffix in L.SHADE_SUFFIXES and base in L.COLOUR_WORDS:
+                tk.text = base
             rm = re.fullmatch(
                 r"(?:(?:rs|inr)\.?)?(\d[\d,]*(?:\.\d+)?k?)-(?:(?:rs|inr)\.?)?(\d[\d,]*(?:\.\d+)?k?)",
                 tk.text,
@@ -432,7 +435,8 @@ class Parser:
                         nexts = L.COLOUR_ATTACH[t]
                         if t == "rose":
                             vals |= {"gold"}
-                    add_mention(Mention("colour", vals, i, i, open=False))
+                    order = L.SHADE_CHOICES.get(t)
+                    add_mention(Mention("colour", vals, i, i, guess=order[0] if order else None))
             elif t in L.COLOUR_MODIFIERS and t not in L.COLOUR_WORDS and is_last(i) and not tk.stop:
                 mentions.append(Mention("colour", None, i, i, open=True))
 
@@ -677,6 +681,8 @@ class Parser:
             said = last_closed.values if last_closed else None      # None: never said, or taken back
             cur = set(said) if said is not None else None
             best[f] = sorted(said)[0] if said is not None and len(said) == 1 else None
+            if last_closed and last_closed.guess:
+                best[f] = last_closed.guess
             if opens and opens[-1].guess:
                 best[f] = opens[-1].guess
             if opens:
