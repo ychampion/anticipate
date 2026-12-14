@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import lexicon as L
-from .parser import tokenize
+from .parser import FIELDS, tokenize
 
 SIZELESS = {"caps", "watches", "headphones", "wallets", "backpacks"}
 INTRODUCERS = {"only", "from", "by", "in", "size", "uk", "waist", "budget", "under", "below",
@@ -60,13 +60,20 @@ def complete(rd, product):
     return described(rd, product) and c["brand"] is not None and c["max_price"] is not None
 
 
-def can_anticipate(word, rd, product, history):
+def can_anticipate(word, rd, product, history, candidates):
     """Don't rely on a future filter at the very place a shopper might retract a value."""
     token = tokenize(L.romanise(word))
     if pending_correction(rd) or token.text in REPAIR_START:
         return False
     if rd.corrections or token.text in ("also", "and", "plus", "aur"):
         return True
+    if (rd.ends_value and described(rd, product) and rd.constraints["brand"]
+            and rd.constraints["max_price"] is None
+            and all(item[field] == product[field] for item in candidates for field in FIELDS)):
+        # No remaining attribute except the budget can separate these rows.
+        tiers = {item["price"] for item in candidates}
+        if rd.mentions[-1].field == "brand" or (len(tiers) == 2 and not token.stop):
+            return True
     if token.stop or word.endswith("."):
         return False
     if "max_price" in rd.open_fields or not described(rd, product):

@@ -108,7 +108,7 @@ class Agent:
         projected = False
         if cands and len(cands) > 1 and ready:
             possible = possible_targets(cands, rd)
-            if len(possible) == 1 and can_anticipate(word, rd, possible[0], self.history):
+            if len(possible) == 1 and can_anticipate(word, rd, possible[0], self.history, cands):
                 cands = possible
                 projected = True
         out = {"filters": dict(rd.best), "confidence": 0.0}

@@ -208,3 +208,29 @@ class TypedSizes(Requests):
             for word in text.split():
                 self.assertNotIn("commit", self.agent.observe(word))
             self.assertIn("size", self.agent.snapshot()["open"])
+
+
+class RequiredBudget(Requests):
+    def check_before_budget(self, cases):
+        for shade, detail, limit in cases:
+            for suffix in ("hued", "ish", "tinted", "toned", "coloured", "shaded"):
+                prefix = f"Find {shade}-{suffix} {detail}"
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(f"{prefix} under {limit} for my trip")
+                    self.assertEqual(self.agent.outcome["status"], "exact")
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+                    self.assertGreater(self.agent.trace[len(prefix.split()) - 2][1], 1)
+
+    def test_price_required_even_after_a_brand_pause(self):
+        self.check_before_budget([
+            ("grey", "backpack from Zentrail,", 1100), ("black", "backpack by Packwise,", 1000),
+            ("green", "backpack from Urbanyx,", 1500), ("red", "backpack by Zentrail,", 1500),
+            ("blue", "headphones by Wavlo,", 800),
+        ])
+
+    def test_unbroken_price_pair(self):
+        self.check_before_budget([
+            ("gulabi", "Tanaro shirt size M", 1000), ("ebony", "Mehrin dress size M", 1500),
+            ("alabaster", "Tanaro kurta size M", 1100), ("graphite", "Urbanyx hoodie size M", 1100),
+            ("sandy", "Zentrail jacket size M", 3700),
+        ])

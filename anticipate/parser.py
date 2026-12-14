@@ -65,6 +65,7 @@ class Reading:
     mentions: list = field(default_factory=list)
     restart_at: int = -1   # token index of the last "start over"/"reset", or -1
     restart_word: int = 0  # word index in original words after the last restart
+    ends_value: bool = False
 
 
 class Parser:
@@ -724,7 +725,9 @@ class Parser:
             cons[f] = cur
         mins = [m for m in mentions if m.field == "min_price"]
         cons["min_price"] = mins[-1].values if mins else None
-        return Reading(cons, best, open_fields, corrections, last_corr, excluded, mentions, restart_at, restart_word)
+        ends_value = bool(mentions and mentions[-1].end == n - 1 and mentions[-1].values is not None)
+        return Reading(cons, best, open_fields, corrections, last_corr, excluded, mentions, restart_at,
+                       restart_word, ends_value)
 
 
 def _is_correction_tail(toks, i):
