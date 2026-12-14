@@ -49,7 +49,7 @@ CATEGORY_WORDS = {
 CATEGORY_WORDS.update({
     "pullover": {"hoodies"}, "pullovers": {"hoodies"}, "zipper": {"hoodies", "jackets"},
     "crewneck": {"t-shirts"}, "henley": {"t-shirts"}, "oxford": {"shirts"}, "flannel": {"shirts"},
-    "onepiece": {"dresses"}, "sundress": {"dresses"}, "maxi": {"dresses"}, "midi": {"dresses"},
+    "onepiece": {"dresses"}, "one-piece": {"dresses"}, "sundress": {"dresses"}, "maxi": {"dresses"}, "midi": {"dresses"},
     "flip-flops": {"sandals"}, "flipflops": {"sandals"}, "outerwear": {"jackets"}, "coat": {"jackets"},
     "shacket": {"jackets"}, "gilet": {"jackets"}, "beanie": {"caps"}, "smartwatch": {"watches"},
     "chronograph": {"watches"}, "buds": {"headphones"}, "airpods": {"headphones"}, "cans": {"headphones"},
@@ -104,7 +104,10 @@ CATEGORY_PHRASES = {
     "marathon": ({"shoes": {"running shoes"}, "sneakers": {"running shoes"}}, {"running shoes"}),
     "road": ({"shoes": {"running shoes"}, "running": {"running shoes"}}, None),
     "racing": ({"shoes": {"running shoes"}}, None),
-    "training": ({"shoes": {"running shoes", "sneakers"}}, None),
+    "sprint": ({"shoes": {"running shoes"}}, None),
+    "training": ({"shoes": {"running shoes", "sneakers"}, "pants": {"track pants"}, "pant": {"track pants"}}, None),
+    "lower": ({"pant": {"track pants"}, "pants": {"track pants"}, "than": None, "price": None, "prices": None,
+               "budget": None, "cost": None, "range": None, "limit": None, "end": None}, {"track pants"}),
     "gym": ({"pants": {"track pants"}, "shoes": {"running shoes", "sneakers"}, "bag": {"backpacks"},
              "joggers": {"track pants"}}, None),
     "zip": ({"hoodie": {"hoodies"}, "up": {"hoodies", "jackets"}, "jacket": {"jackets"}}, None),
@@ -119,7 +122,7 @@ CATEGORY_PHRASES = {
 }
 CATEGORY_PHRASES = {k: ({a: (b if b else None) for a, b in t.items()}, d) for k, (t, d) in CATEGORY_PHRASES.items()}
 # "track" and "in"/"one" also have other jobs; the phrase only fires on its exact second word.
-SOFT_PHRASES = {"in", "one", "v", "phone", "night", "road", "training", "gym", "open", "money", "round"}
+SOFT_PHRASES = {"in", "one", "v", "phone", "night", "road", "training", "gym", "open", "money", "round", "sprint"}
 # Words that, when they come right after a category word, mean the phrase was something else.
 # ("shirt dress" is a dress; "shoe" in "shoe size" is not a category mention.)
 CATEGORY_BREAKERS = {"size", "number"}
@@ -137,10 +140,10 @@ COLOUR_WORDS = {
     "kaala": {"black"}, "kala": {"black"}, "kaali": {"black"}, "kali": {"black"}, "kaale": {"black"},
     "safed": {"white"}, "safaid": {"white"}, "laal": {"red"}, "lal": {"red"},
     "neela": {"blue"}, "neeli": {"blue"}, "nila": {"blue"}, "neele": {"blue"}, "hara": {"green"},
-    "hari": {"green"}, "hare": {"green"}, "peela": {"yellow"}, "peeli": {"yellow"}, "pila": {"yellow"},
-    "gulabi": {"pink"}, "bhura": {"brown"}, "bhoora": {"brown"}, "bhuri": {"brown"},
+    "hari": {"green"}, "hare": {"green"}, "peela": {"yellow"}, "peeli": {"yellow"}, "pila": {"yellow"}, "peele": {"yellow"},
+    "gulabi": {"pink"}, "bhura": {"brown"}, "bhoora": {"brown"}, "bhuri": {"brown"}, "bhoore": {"brown"}, "bhoori": {"brown"},
     "sunehra": {"gold"}, "sunehri": {"gold"}, "chandi": {"silver"}, "chaandi": {"silver"},
-    "mehroon": {"maroon"}, "mehrun": {"maroon"}, "aasmani": {"blue"}, "asmani": {"blue"},
+    "mehroon": {"maroon"}, "mehrun": {"maroon"}, "merun": {"maroon"}, "aasmani": {"blue"}, "asmani": {"blue"},
     # less common English colour names, each mapped to every catalogue colour it could mean
     "midnight": {"navy"}, "indigo": {"navy", "blue"}, "cobalt": {"blue"}, "sapphire": {"blue"},
     "azure": {"blue"}, "denim-blue": {"blue"}, "teal": {"blue", "green"}, "turquoise": {"blue"},
@@ -158,7 +161,8 @@ COLOUR_WORDS = {
 }
 # Colour word followed by one of these is a single colour ("navy blue" is navy, not blue).
 COLOUR_ATTACH = {"navy": {"blue"}, "olive": {"green"}, "wine": {"red"}, "rose": {"pink", "gold"},
-                 "maroon": {"red"}, "charcoal": {"grey", "gray"}, "golden": {"yellow"},
+                 "maroon": {"red"}, "burgundy": {"red"}, "oxblood": {"red"}, "merlot": {"red"},
+                 "charcoal": {"grey", "gray"}, "golden": {"yellow"},
                  "midnight": {"blue"}, "army": {"green"}, "cobalt": {"blue"}, "sapphire": {"blue"},
                  "emerald": {"green"}, "lemon": {"yellow"}, "cherry": {"red"}, "ash": {"grey", "gray"},
                  "slate": {"grey", "gray"}, "steel": {"grey", "gray"}, "chocolate": {"brown"},
@@ -177,7 +181,8 @@ COLOUR_MODIFIED = {("dark", "blue"): {"navy", "blue"}, ("light", "blue"): {"blue
                    ("rose", "gold"): {"gold", "pink"}, ("dark", "navy"): {"navy"}, ("deep", "blue"): {"navy", "blue"},
                    ("light", "pink"): {"pink"}, ("pale", "pink"): {"pink"}, ("bright", "red"): {"red"},
                    ("dark", "maroon"): {"maroon"}, ("deep", "red"): {"maroon", "red"},
-                   ("pure", "white"): {"white"}, ("dark", "olive"): {"olive"}, ("light", "beige"): {"beige"}}
+                   ("pure", "white"): {"white"}, ("dark", "olive"): {"olive"}, ("light", "beige"): {"beige"},
+                   ("khaki", "green"): {"olive", "green"}, ("camel", "brown"): {"tan", "brown"}}
 COLOUR_MODIFIERS = {a for a, _ in COLOUR_MODIFIED}
 
 # ---- sizes ------------------------------------------------------------------------------------
@@ -186,7 +191,7 @@ SIZE_WORDS = {"small": "S", "medium": "M", "large": "L", "big": None, "extra-lar
               "x-large": "XL", "xx-large": "XXL", "x-small": "XS"}
 EXTRA_SIZES = {"small": "XS", "large": "XL", "xl": "XXL"}          # "extra small", "extra XL"
 DOUBLE_SIZES = {"xl": "XXL", "extra": None, "large": "XXL"}         # "double XL"
-SIZE_CUES = {"size", "uk", "waist", "number", "no", "sized", "us", "eu"}
+SIZE_CUES = {"size", "sz", "uk", "waist", "number", "no", "sized", "us", "eu"}
 
 # ---- numbers ----------------------------------------------------------------------------------
 EN_UNITS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
@@ -201,7 +206,8 @@ HI_NUMS = {"ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "pan
            "pandrah": 15, "pandra": 15, "solah": 16, "satrah": 17, "satra": 17, "atharah": 18,
            "athara": 18, "unnis": 19, "bees": 20, "pachees": 25, "pachchis": 25, "tees": 30,
            "chalis": 40, "pachas": 50}
-HI_FRACTIONS = {"saadhe": 0.5, "sadhe": 0.5, "sawa": 0.25, "paune": -0.25}
+HI_FRACTIONS = {"saadhe": 0.5, "sadhe": 0.5, "saade": 0.5, "sade": 0.5,
+                "sawa": 0.25, "sava": 0.25, "paune": -0.25, "paun": -0.25}
 HI_FIXED = {"dedh": 1.5, "dhai": 2.5, "dhaai": 2.5, "adhai": 2.5}
 MULTIPLIERS = {"hundred": 100, "thousand": 1000, "k": 1000, "grand": 1000, "lakh": 100000,
                "sau": 100, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "hajaar": 1000}
@@ -212,7 +218,8 @@ PRICE_CUES = {"under", "below", "within", "max", "maximum", "upto", "budget", "c
               "around", "about", "approx", "rs", "inr", "rupees", "₹", "less", "most", "than",
               "beneath", "till", "under", "budgeted", "spend", "pay", "costing"}
 PRICE_PHRASES = [("up", "to"), ("not", "more", "than"), ("no", "more", "than"), ("less", "than"),
-                 ("at", "most"), ("upto",), ("not", "above"), ("not", "over"), ("cheaper", "than")]
+                 ("at", "most"), ("upto",), ("not", "above"), ("not", "over"), ("cheaper", "than"),
+                 ("lower", "than")]
 HI_PRICE_AFTER = {"tak", "se", "ke", "andar", "kam", "mein", "rupaye", "rupay", "rupees", "rs",
                   "rupee", "bucks", "inr", "budget", "max", "maximum", "tops", "ka", "ki", "wala", "wali",
                   "neeche", "niche", "only", "limit"}
@@ -222,6 +229,89 @@ CORRECTION_CUES = {"oops", "sorry", "wait", "actually", "rather", "nahi", "nahin
                    "scratch", "instead", "correction", "mean", "meant", "change", "make", "switch",
                    "hold", "bad", "err", "erm", "nope", "galti", "update", "replace", "swap", "strike",
                    "rephrase", "mistake", "retract", "back"}
+
+
+# ---- things a shopper can take back ---------------------------------------------------------------
+# "any colour", "brand doesn't matter", "forget the size": the field goes back to "anything".
+FIELD_NAMES = {"colour": "colour", "color": "colour", "colours": "colour", "colors": "colour", "rang": "colour",
+               "shade": "colour", "brand": "brand", "company": "brand", "size": "size",
+               "budget": "max_price", "price": "max_price"}
+RELEASE_BEFORE = {"any", "whatever", "whichever"}
+RELEASE_VERBS = {"forget", "drop", "ignore", "remove", "skip", "nevermind"}
+# A lower price bound ("above 3000", "at least 2k", "3000 se zyada"). Not one of the five scored
+# filters, but a shopper in front of the demo will say it.
+MIN_CUES = {"above", "over", "atleast", "minimum", "min", "exceeding", "beyond", "between"}
+MIN_AFTER = {"zyada", "jyada", "zyaada", "upar", "adhik", "mehenga", "mehnga"}
+NEGATORS = {"not", "no", "nothing", "never", "nahi", "nahin", "dont", "cant", "cannot", "isnt"}
+
+# ---- Devanagari ---------------------------------------------------------------------------------
+# A request typed in Hindi script is read through the same romanised vocabulary: each known word
+# is swapped for its romanised form before parsing. Unknown words pass through and are ignored.
+import re as _re
+import unicodedata as _ud
+
+_DEVA_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_NUKTA, _CHANDRABINDU, _ANUSVARA, _DANDA = chr(0x93C), chr(0x901), chr(0x902), chr(0x964)
+
+
+def _dn(s):
+    """One spelling per word: no nukta, chandrabindu written as anusvara."""
+    return _ud.normalize("NFD", s).replace(_NUKTA, "").replace(_CHANDRABINDU, _ANUSVARA)
+
+
+DEVANAGARI = {_dn(k): v for k, v in {
+    # colours
+    "काला": "kaala", "काले": "kaale", "काली": "kaali", "ब्लैक": "black", "सफेद": "safed", "व्हाइट": "white",
+    "वाइट": "white", "लाल": "laal", "रेड": "red", "नीला": "neela", "नीले": "neele", "नीली": "neeli",
+    "ब्लू": "blue", "नेवी": "navy", "हरा": "hara", "हरे": "hare", "हरी": "hari", "ग्रीन": "green",
+    "पीला": "peela", "पीले": "peela", "पीली": "peeli", "येलो": "yellow", "गुलाबी": "gulabi", "पिंक": "pink",
+    "भूरा": "bhura", "भूरे": "bhura", "भूरी": "bhuri", "ब्राउन": "brown", "सुनहरा": "sunehra",
+    "सुनहरी": "sunehri", "गोल्ड": "gold", "गोल्डन": "golden", "चांदी": "chandi", "सिल्वर": "silver",
+    "मैरून": "maroon", "मरून": "maroon", "ग्रे": "grey", "स्लेटी": "sleti", "बेज": "beige", "ऑलिव": "olive",
+    "जैतूनी": "olive", "टैन": "tan", "क्रीम": "cream", "आसमानी": "aasmani",
+    # categories
+    "जूते": "shoes", "जूता": "shoes", "जूतों": "shoes", "शूज": "shoes", "शू": "shoe", "रनिंग": "running",
+    "स्नीकर्स": "sneakers", "स्नीकर": "sneakers", "सैंडल": "sandals", "सैंडल्स": "sandals", "चप्पल": "chappal",
+    "चप्पलें": "chappals", "हुडी": "hoodie", "हूडी": "hoodie", "टीशर्ट": "tshirt", "टी-शर्ट": "tshirt",
+    "टी": "t", "शर्ट": "shirt", "कमीज": "shirt", "जींस": "jeans", "जीन्स": "jeans", "ड्रेस": "dress",
+    "फ्रॉक": "frock", "कुर्ता": "kurta", "कुर्ते": "kurta", "कुर्ती": "kurti", "जैकेट": "jacket",
+    "ट्रैक": "track", "पैंट": "pants", "पैंट्स": "pants", "लोअर": "lowers", "लोअर्स": "lowers",
+    "जॉगर्स": "joggers", "जॉगर": "jogger", "बैग": "bag", "बैकपैक": "backpack", "बस्ता": "backpack",
+    "टोपी": "cap", "कैप": "cap", "घड़ी": "watch", "वॉच": "watch", "हेडफोन": "headphones", "हेडफोन्स": "headphones",
+    "ईयरफोन": "earphones", "बटुआ": "wallet", "वॉलेट": "wallet", "पर्स": "purse",
+    # sizes and numbers
+    "साइज": "size", "साईज": "size", "नंबर": "number", "नम्बर": "number", "स्मॉल": "small", "मीडियम": "medium",
+    "लार्ज": "large", "एक्स्ट्रा": "extra", "डबल": "double", "एक्सएल": "xl", "एक": "ek", "दो": "do", "तीन": "teen",
+    "चार": "char", "पांच": "paanch", "छह": "chhe", "छः": "chhe", "सात": "saat", "आठ": "aath", "नौ": "nau",
+    "दस": "das", "ग्यारह": "gyarah", "बारह": "barah", "तेरह": "terah", "चौदह": "chaudah", "पंद्रह": "pandrah",
+    "सोलह": "solah", "सत्रह": "satrah", "अठारह": "atharah", "बीस": "bees", "पच्चीस": "pachees", "तीस": "tees",
+    "चालीस": "chalis", "पचास": "pachas", "सौ": "sau", "हजार": "hazaar", "साढ़े": "saadhe", "डेढ़": "dedh",
+    "ढाई": "dhai", "सवा": "sawa", "पौने": "paune",
+    # price, corrections, glue
+    "रुपये": "rupaye", "रुपए": "rupaye", "रुपया": "rupaye", "रूपये": "rupaye", "तक": "tak", "से": "se",
+    "कम": "kam", "के": "ke", "अंदर": "andar", "नीचे": "neeche", "बजट": "budget", "ज्यादा": "zyada",
+    "ऊपर": "upar", "नहीं": "nahi", "नही": "nahi", "मतलब": "matlab", "सॉरी": "sorry", "रुको": "wait",
+    "का": "ka", "की": "ki", "वाला": "wala", "वाली": "wali", "और": "aur", "में": "mein", "ब्रांड": "brand",
+    "रंग": "rang", "कलर": "colour", "चाहिए": "chahiye", "दिखाओ": "dikhao", "मुझे": "mujhe",
+}.items()}
+
+
+def romanise(word):
+    """A Devanagari word as its romanised form (digits and the danda too); anything else unchanged."""
+    if not any(0x900 <= ord(ch) <= 0x97F for ch in word):
+        return word
+    w = word.translate(_DEVA_DIGITS).replace(_DANDA, ".")
+    m = _re.match(r"^([\"'(\[]*)(.*?)([,.!?;:\"')\]]*)$", w, _re.DOTALL)
+    if not m:
+        return w
+    lead, core, trail = m.groups()
+    return lead + DEVANAGARI.get(_dn(core), core) + trail
+
+
+# Words that could be several catalogue colours: a set keeps every product the shopper might mean.
+for _w, _v in {"ink": {"navy", "blue", "black"}, "inky": {"navy", "blue", "black"},
+               "bone": {"white", "beige"}, "brick": {"red", "maroon", "brown"}}.items():
+    COLOUR_WORDS.setdefault(_w, _v)
 
 
 # ---- build-time extension -----------------------------------------------------------------------

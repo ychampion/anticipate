@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anticipate</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!-- the web font loads without blocking, so the demo opens at once with no network -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
   :root {
     --ground:#f3f3f1; --fill:#e7e7e4; --fill-2:#dcdcd8; --ink:#141414; --muted:#5d5d59;
@@ -51,6 +51,11 @@
   .w.hit b { background:var(--accent); color:var(--accent-ink); }
   .w.hit i { color:var(--accent); font-weight:500; }
   .w.late b { color:#9a9a95; }
+  .w.undone b { text-decoration:line-through #8a8a85 2px; }
+  .w.undone i { color:var(--muted); }
+  select { font:inherit; font-weight:500; border:0; border-radius:var(--radius); min-height:48px; padding:0 14px;
+           background:var(--fill); color:var(--ink); cursor:pointer; outline:none; }
+  select:hover, select:focus-visible { background:var(--fill-2); }
   .empty { font-size:34px; line-height:1.2; letter-spacing:-0.015em; color:#a3a39e; margin:0; max-width:22ch; }
 
   .why { margin:28px 0 0; max-width:64ch; }
@@ -108,12 +113,19 @@
            placeholder="Type a request, or press Speak and say it">
     <button class="go" id="play" type="submit">Play</button>
     <button class="talk" id="mic" type="button">Speak</button>
+    <select id="mode" aria-label="How sure the agent must be before it shows a product">
+      <option value="0">Benchmark setting</option>
+      <option value="0.04">Cautious</option>
+      <option value="99">Wait for the full request</option>
+    </select>
   </form>
   <ul class="try" id="try">
     <li>Try:</li>
     <li><button type="button">show me olive Urbanyx size 6 UK slides not more than seven hundred nothing too flashy</button></li>
     <li><button type="button">Mehrin white dress max 1k, small. no, change that to extra small</button></li>
     <li><button type="button">mujhe gulabi Mehrin dress XS saadhe teen hazaar tak chahiye</button></li>
+    <li><button type="button">मुझे काले रनिंग शूज चाहिए साइज़ ९ ४००० तक</button></li>
+    <li><button type="button">black running shoes, size nine, under two thousand</button></li>
   </ul>
 
   <section class="stage">
@@ -149,7 +161,7 @@ const REASON = {
   resolved:"a correction already happened, and a second one is rare",
   pending:"a correction was just heard and its new value has not come yet"};
 
-let hist = [], commitAt = null, total = null, committed = null, searches = 0;
+let hist = [], commitAt = null, total = null, committed = null, searches = 0, revised = false, first = null;
 
 function drawSentence() {
   const el = $("sentence");
@@ -158,6 +170,7 @@ function drawSentence() {
     let cls = "w";
     if (h.n === 1) cls += " one";
     if (i === commitAt) cls += " hit";
+    else if (first && i === first.at) cls += " undone";
     else if (commitAt !== null && i > commitAt) cls += " late";
     else if (h.n === 1 && commitAt === null) cls += " hold";
     const n = h.n === null ? "" : h.n;
@@ -166,11 +179,11 @@ function drawSentence() {
 }
 
 function drawHeard(s) {
-  const names = {category:"Category", colour:"Colour", size:"Size", brand:"Brand", max_price:"Under"};
+  const names = {category:"Category", colour:"Colour", size:"Size", brand:"Brand", max_price:"Under", min_price:"Over"};
   const parts = Object.keys(names).map(k => {
     let v = s.constraints[k]; if (v === null) return "";
     const open = s.open.includes(k);
-    v = Array.isArray(v) ? v.join(" or ") : (k === "max_price" ? rupees(v) : v);
+    v = Array.isArray(v) ? v.join(" or ") : (k === "max_price" || k === "min_price" ? rupees(v) : v);
     return '<span class="' + (open ? "open" : "") + '">' + names[k] + ' <em>' + esc(v) + (open ? ", still being said" : "") + '</em></span>';
   }).filter(Boolean);
   $("heard").innerHTML = parts.join("");
@@ -195,7 +208,8 @@ function drawAnswer(s) {
   if (committed) {
     const early = total !== null ? total - (commitAt + 1) : null;
     a.innerHTML = '<h2>Answer</h2>' + productHTML(committed) +
-      '<p class="when">' + (early === 0 ? 'Shown on the last word, once the change was heard.' : 'Shown at word ' + (commitAt + 1) + (early !== null ? ', <strong>' + early + ' word' + (early === 1 ? "" : "s") + ' before you finished</strong>' : "") + '.') + '</p>' +
+      '<p class="when">' + (revised ? 'First shown ' + esc(first.title) + ' at word ' + (first.at + 1) + ', then changed when you corrected yourself. ' : '') +
+      (early === 0 ? 'Shown on the last word, once the change was heard.' : (revised ? 'Changed at word ' : 'Shown at word ') + (commitAt + 1) + (early !== null ? ', <strong>' + early + ' word' + (early === 1 ? "" : "s") + ' before you finished</strong>' : "") + '.') + '</p>' +
       (s && s.checkText ? '<p class="check">' + s.checkText + '</p>' : "");
     return;
   }
@@ -229,7 +243,8 @@ function drawWhy(s, word) {
 }
 
 async function start() {
-  hist = []; commitAt = null; committed = null; total = null;
+  hist = []; commitAt = null; committed = null; total = null; revised = false; first = null;
+  await post("/mode", {min_ev: Number($("mode").value)});
   const s = await post("/start");
   searches = s.searches; drawSentence(); drawHeard(s); drawAnswer(null); $("why").innerHTML = "";
   $("foot").textContent = "Searches this request: 0";
@@ -238,7 +253,11 @@ async function start() {
 async function feed(word) {
   const s = await post("/word", {word});
   hist.push({w: word, n: s.candidates});
-  if (s.out && s.out.commit && commitAt === null) {
+  if (s.out && s.out.commit) {
+    if (committed && committed.product_id !== s.out.commit) {   // a correction moved the answer
+      revised = true;
+      if (!first) first = {at: commitAt, title: committed.title + (committed.size ? ", size " + committed.size : "")};
+    }
     commitAt = hist.length - 1;
     committed = (s.top || []).find(p => p.product_id === s.out.commit) || {title: s.out.commit, price: 0};
   }
@@ -248,14 +267,32 @@ async function feed(word) {
 
 async function finish() {
   const s = await post("/finish");
-  total = hist.length;
-  if (committed) {
-    s.checkText = s.final === committed.product_id ? "Checked against all " + total + " words: confirmed." :
-      "The final check changed the answer to " + esc(s.final) + ".";
+  total = hist.length; drawHeard(s);
+  const o = s.outcome || {status: "exact", misses: []};
+  const p = s.final_product;
+  const NAMES = {category:"category", colour:"colour", size:"size", brand:"brand", max_price:"budget", min_price:"minimum price"};
+  if (o.status === "unknown" || !p) {
+    $("answer").innerHTML = '<h2>Answer</h2><p class="idle">' + (o.status === "unknown" ?
+      "No category, colour, size, brand or budget was heard, so there is nothing to search on." : "No product matches.") + '</p>';
+    return;
+  }
+  let note = "";
+  if (o.status === "closest") {
+    const budget = o.misses.includes("max_price") && s.constraints.max_price !== null ? " of " + rupees(s.constraints.max_price) : "";
+    note = "Nothing in the catalogue fits everything you said. This is the closest: it misses your " +
+      o.misses.map(m => NAMES[m]).join(" and ") + budget + ".";
+  } else if (o.status === "several") {
+    note = o.fits + " products fit what you said. Add a colour, size, brand or budget to pick one; this is the first.";
+  }
+  if (committed && s.final === committed.product_id) {
+    s.checkText = o.status === "closest" ?
+      "It was shown early as the only product that fit so far. The " + o.misses.map(m => NAMES[m]).join(" and ") +
+      " you gave afterwards rules it out, and nothing else in the catalogue fits." :
+      "Checked against all " + total + " words: confirmed.";
     drawAnswer(s);
   } else {
-    const p = (s.top || []).find(x => x.product_id === s.final);
-    $("answer").innerHTML = '<h2>Answer after the full request</h2>' + (p ? productHTML(p) : '<p class="idle">' + esc(s.final || "No match") + '</p>');
+    const head = o.status === "closest" ? "Closest match" : o.status === "several" ? "One of " + o.fits : "Answer after the full request";
+    $("answer").innerHTML = '<h2>' + head + '</h2>' + productHTML(p) + (note ? '<p class="check">' + note + '</p>' : "");
   }
 }
 
@@ -286,7 +323,9 @@ $("mic").onclick = async () => {
   rec.onend = async () => { listening = false; $("mic").textContent = "Speak"; $("mic").classList.remove("on"); await finish(); };
   rec.start(); listening = true; $("mic").textContent = "Stop"; $("mic").classList.add("on");
 };
-start();
+// ?q=... plays a request on load, so a test case can be bookmarked or shared as a link
+const q0 = new URLSearchParams(location.search).get("q");
+if (q0) { $("text").value = q0; play(q0); } else start();
 </script>
 </body>
 </html>

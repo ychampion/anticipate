@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
+        if self.path.split("?")[0] in ("/", "/index.html"):
             return self._send(200, HTML, "text/html; charset=utf-8")
         self._send(404, "{}")
 
@@ -45,6 +45,10 @@ class Handler(BaseHTTPRequestHandler):
             tools.searches = 0
             agent.start("demo")
             return self._send(200, json.dumps(agent.snapshot()))
+        if self.path == "/mode":
+            # how much expected gain the gate asks for before it shows a product (0: benchmark setting)
+            agent.gate.min_ev = float(req.get("min_ev", 0.0))
+            return self._send(200, json.dumps({"min_ev": agent.gate.min_ev}))
         if self.path == "/word":
             t0 = time.perf_counter()
             out = agent.observe(str(req.get("word", ""))) or {}
@@ -54,8 +58,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps(snap))
         if self.path == "/finish":
             final = agent.finish()
-            snap = agent.snapshot()
+            snap = agent.snapshot(final=True)
             snap["final"] = final
+            hit = agent.seen.get(final)
+            snap["final_product"] = hit and {k: hit[k] for k in ("product_id", "title", "brand", "category",
+                                                                  "colour", "size", "price")}
             return self._send(200, json.dumps(snap))
         self._send(404, "{}")
 

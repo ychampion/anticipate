@@ -23,6 +23,7 @@ import json
 import os
 from pathlib import Path
 
+from . import lexicon as L
 from .parser import tokenize
 
 SIZELESS = {"caps", "watches", "headphones", "wallets", "backpacks"}
@@ -88,5 +89,5 @@ class Gate:
 
 
 def word_features(word, rd, product):
-    tk = tokenize(word)
+    tk = tokenize(L.romanise(word))
     return (tk.stop, bool(product) and complete(rd, product), tk.text in INTRODUCERS)

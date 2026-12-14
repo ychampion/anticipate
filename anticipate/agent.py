@@ -31,10 +31,11 @@ class Agent:
             max_wasted = int(os.environ["AGENTX_MAX_WASTED"])
         self.max_wasted = max_wasted        # tunable cap on searches beyond the first (None: no cap)
         self.resolver = Resolver()          # optional; off unless AGENTX_LLM=1
+        self.start("")
 
     # -- lifecycle -------------------------------------------------------------------------------
     def start(self, request_id):
-        self.words, self.pool, self.pool_key = [], None, None
+        self.words, self.pool, self.pool_key, self.pool_truncated = [], None, None, False
         self.searches = 0
         self.committed = None
         self.onset = None           # word index (1-based) where the current unique product began
@@ -42,10 +43,17 @@ class Agent:
         self.history = []           # per word: (pause?, request complete?, introduces a value?)
         self.trace = []
         self.last_gate = None       # the gate's reading at the last word (for the demo UI)
+        self.seen = {}              # products returned by this request's searches
+        self.outcome = None         # after finish(): how well the answer fits what was said
+        self._final_n = None
+        self._last_restart = -1
 
     def observe(self, word):
         self.words.append(word)
         rd = self.parser.parse(self.words)
+        if rd.restart_at > self._last_restart:
+            self._last_restart = rd.restart_at
+            self.committed = None
         cands = self._candidates(rd, final=False)
         out = {"filters": dict(rd.best), "confidence": 0.0}
         unique = cands[0] if cands is not None and len(cands) == 1 and not rd.open_fields else None
@@ -69,7 +77,37 @@ class Agent:
         return out
 
     def finish(self):
+        pid = self._finish()
+        self.outcome = self._outcome(pid)
+        return pid
+
+    def _outcome(self, pid):
+        """How the final answer relates to the request, without searching again:
+        exact (the one product that fits), several (it fits, and so do others), closest (nothing
+        fits everything; "misses" lists the filters this product breaks), unknown (no filter heard),
+        none (no product)."""
         rd = self.parser.parse(self.words, final=True)
+        c = rd.constraints
+        if all(c[f] is None for f in FIELDS + ("max_price", "min_price")) and not any(rd.excluded.values()):
+            return {"status": "unknown", "misses": [], "fits": None}
+        p = self.seen.get(pid)
+        if p is None:
+            return {"status": "none", "misses": [], "fits": self._final_n}
+        misses = [f for f in FIELDS
+                  if (c[f] is not None and p[f] not in c[f])
+                  or p[f] in rd.excluded.get(f, ())]
+        if c["max_price"] is not None and p["price"] > c["max_price"]:
+            misses.append("max_price")
+        if c["min_price"] is not None and p["price"] < c["min_price"]:
+            misses.append("min_price")
+        status = "closest" if misses else "exact" if self._final_n == 1 else "several"
+        return {"status": status, "misses": misses, "fits": self._final_n}
+
+    def _finish(self):
+        rd = self.parser.parse(self.words, final=True)
+        c = rd.constraints
+        if all(c[f] is None for f in FIELDS + ("max_price", "min_price")) and not any(rd.excluded.values()):
+            return None
         if pending_correction(rd):
             # "school bag, no, change that to <a word we don't know>": the field corrected last
             # is no longer what was said before the cue, so stop holding the shopper to it.
@@ -77,6 +115,7 @@ class Agent:
             if before:
                 rd.constraints[before[-1].field] = None
         cands = self._candidates(rd, final=True)
+        self._final_n = None if cands is None else len(cands)
         if cands is not None and len(cands) == 1:
             return cands[0]["product_id"]
         release_pool = None
@@ -98,7 +137,7 @@ class Agent:
                 saved = rd.constraints[f]
                 rd.constraints[f] = None
                 old_ex = None
-                if f != "max_price":
+                if f not in ("max_price", "min_price") and m.values is not None:
                     old_ex = set(rd.excluded.get(f, set()))
                     rd.excluded[f] = old_ex | set(m.values)
                 got = self._candidates(rd, final=True)
@@ -124,8 +163,10 @@ class Agent:
                 rd.constraints[f] = None
                 relaxed = self._candidates(rd, final=True)
                 rd.constraints[f] = saved
-                if relaxed and len(relaxed) == 1:
-                    return relaxed[0]["product_id"]
+                if relaxed:
+                    if len(relaxed) == 1:
+                        return relaxed[0]["product_id"]
+                    break
         if self.resolver.enabled:
             pool = cands
             if release_pool:                            # let the resolver weigh both readings
@@ -140,23 +181,26 @@ class Agent:
             pid = self.resolver.pick(" ".join(self.words), pool or [])
             if pid:
                 return pid
-        return self._fallback(rd, cands) or self.committed
+        return self._fallback(rd, cands) or (None if rd.restart_at >= 0 else self.committed)
 
-    def snapshot(self):
+    def snapshot(self, final=False):
         """What the agent believes right now (for the demo UI). Uses only the pool already fetched."""
-        rd = self.parser.parse(self.words)
-        cands = self._candidates(rd, final=False) if self.words else None
+        rd = self.parser.parse(self.words, final=final)
+        cands = self._candidates(rd, final=final, fetch=False) if self.words else None
         cons = {k: (sorted(v) if isinstance(v, set) else v) for k, v in rd.constraints.items()}
         return {"words": self.words, "constraints": cons, "open": sorted(rd.open_fields),
                 "corrections": rd.corrections, "searches": self.searches,
                 "candidates": None if cands is None else len(cands),
                 "top": [{k: p[k] for k in ("product_id", "title", "brand", "category", "colour", "size", "price")} for p in (cands or [])[:5]],
-                "committed": self.committed, "gate": self.last_gate}
+                "committed": self.committed, "gate": self.last_gate, "outcome": self.outcome}
 
     # -- searching -------------------------------------------------------------------------------
     def _search(self, query, filters, k):
         self.searches += 1
-        return self.tools.search(query=query, filters=filters, k=k)
+        hits = self.tools.search(query=query, filters=filters, k=k)
+        for h in hits:
+            self.seen[h["product_id"]] = h
+        return hits
 
     def _budget_left(self):
         return self.max_wasted is None or self.searches < 1 + self.max_wasted
@@ -168,7 +212,7 @@ class Agent:
                 return (f, next(iter(c)))
         return None
 
-    def _candidates(self, rd, final):
+    def _candidates(self, rd, final, fetch=True):
         """Products every constraint allows, from the pool; None if the pool can't say yet."""
         known = sum(rd.constraints[f] is not None for f in FIELDS) + (rd.constraints["max_price"] is not None)
         key = self._pool_key(rd)
@@ -176,30 +220,47 @@ class Agent:
             f, v = self.pool_key
             c = rd.constraints[f]
             if c is not None and v not in c:          # a correction moved us off the pool
-                if key and key != self.pool_key and (self.searches == 0 or self._budget_left()):
+                if fetch and key and key != self.pool_key and (self.searches == 0 or self._budget_left()):
                     self._fetch_pool(key)
                 else:
                     return None
-            elif c is None and final and key and key != self.pool_key and self._budget_left():
-                self._fetch_pool(key)                 # the pool's own filter was released
-        elif key and (known >= 2 or final):
+            elif c is None and final:
+                if fetch and key and key != self.pool_key and self._budget_left():
+                    self._fetch_pool(key)             # the pool's own filter was released
+                else:
+                    return None
+            elif c is None and not final and f not in rd.open_fields:
+                # the shopper took the pool's filter back mid-request ("any brand", "start over"):
+                # the pool no longer covers what they might mean
+                if fetch and key and known >= 2 and self._budget_left():
+                    self._fetch_pool(key)
+                else:
+                    return None
+        elif fetch and key and (known >= 2 or final):
             self._fetch_pool(key)
         if self.pool is None or self.pool_truncated:
             return None
         out = []
         for p in self.pool:
-            ok = True
-            for f in FIELDS:
-                c = rd.constraints[f]
-                if c is not None and p[f] not in c and not (f == "size" and not p[f]):
-                    ok = False; break       # (a product without sizes passes any size)
-                if p[f] in rd.excluded.get(f, ()):
-                    ok = False; break
-            if ok and rd.constraints["max_price"] is not None and p["price"] > rd.constraints["max_price"]:
-                ok = False
-            if ok:
+            if self._matches(p, rd):
                 out.append(p)
         return out
+
+    @staticmethod
+    def _matches(p, rd, ignore=(), check_excluded=True):
+        for f in FIELDS:
+            if f in ignore:
+                continue
+            c = rd.constraints[f]
+            if c is not None and p[f] not in c:
+                return False
+            if check_excluded and p[f] in rd.excluded.get(f, ()):
+                return False
+        if "max_price" not in ignore and rd.constraints["max_price"] is not None and p["price"] > rd.constraints["max_price"]:
+            return False
+        if "min_price" not in ignore and rd.constraints["min_price"] is not None and p["price"] < rd.constraints["min_price"]:
+            return False
+        return True
 
     def _fetch_pool(self, key):
         f, v = key
@@ -219,7 +280,7 @@ class Agent:
                 filters[f] = next(iter(c))
         if rd.constraints["max_price"] is not None:
             filters["max_price"] = rd.constraints["max_price"]
-        text = " ".join(self.words)
+        text = " ".join(self.words[rd.restart_word:]) if rd.restart_at >= 0 else " ".join(self.words)
         if cands:                                     # several left: let keyword ranking choose
             ids = {p["product_id"] for p in cands}
             hits = self._search(text, filters, 50)
@@ -227,11 +288,26 @@ class Agent:
                 if h["product_id"] in ids:
                     return h["product_id"]
             return cands[0]["product_id"]
+        dropped = set()
         for drop in (None, "max_price", "size", "colour", "brand", "category"):
-            filters.pop(drop, None)
+            if drop is not None:
+                filters.pop(drop, None)
+                dropped.add(drop)
             if not self._budget_left() and self.searches:
                 break
-            hits = self._search(text, filters, 1)
-            if hits:
+            hits = self._search(text, filters, 50)
+            if not hits:
+                continue
+            strict = [h for h in hits if self._matches(h, rd, ignore=dropped, check_excluded=True)]
+            if strict:
+                if drop is None and self._final_n is None:
+                    self._final_n = len(strict)
+                return strict[0]["product_id"]
+            relaxed = [h for h in hits if self._matches(h, rd, ignore=dropped, check_excluded=False)]
+            if relaxed:
+                if drop is None and self._final_n is None:
+                    self._final_n = 0
+                return relaxed[0]["product_id"]
+            if drop is not None:
                 return hits[0]["product_id"]
         return None
