@@ -69,7 +69,7 @@ def can_anticipate(word, rd, product, history):
         return True
     if token.stop or word.endswith("."):
         return False
-    if not described(rd, product):
+    if "max_price" in rd.open_fields or not described(rd, product):
         return True
     if rd.constraints["max_price"] is not None:
         return False

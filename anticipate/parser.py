@@ -106,6 +106,9 @@ class Parser:
             base, _, suffix = tk.text.rpartition("-")
             if suffix in L.SHADE_SUFFIXES and base in L.COLOUR_WORDS:
                 tk.text = base
+            elif base in L.EN_TENS and 0 < L.EN_UNITS.get(suffix, 0) < 10:
+                out.append((tk.raw, base, False, tk.rupee))
+                tk.text = suffix
             rm = re.fullmatch(
                 r"(?:(?:rs|inr)\.?)?(\d[\d,]*(?:\.\d+)?k?)-(?:(?:rs|inr)\.?)?(\d[\d,]*(?:\.\d+)?k?)",
                 tk.text,

@@ -63,3 +63,32 @@ class ShadeReadings(Requests):
         _, product = self.ask("ivory-toned Loomsy shirt size M, actually beige")
         self.assertEqual(product["colour"], "beige")
         self.assertEqual(self.agent.outcome["status"], "exact")
+
+
+class PriceWindows(Requests):
+    def test_partial_ceiling_can_eliminate_twins(self):
+        units = "one two three four five six seven eight nine".split()
+        for tens, digits, detail, item in [
+            ("twenty", units, "grey size 8", "Urbanyx sandals"),
+            ("thirty", units, "grey size 8", "Urbanyx sandals"),
+            ("forty", units[1:], "green size 7", "Loomsy sneakers"),
+            ("fifty", units[:4], "green size 7", "Loomsy sneakers"),
+        ]:
+            for digit in digits:
+                prefix = f"Find {detail} under {tens}-{digit} hundred"
+                text = f"{prefix} and forty rupees, {item} please"
+                with self.subTest(text=text):
+                    commits, product = self.ask(text)
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+                    self.assertEqual(self.agent.outcome["status"], "exact")
+                    self.assertEqual(self.agent.trace[len(prefix.split()) - 1][2], ["max_price"])
+                    self.assertEqual(self.agent.searches, 1)
+
+    def test_budget_suffix_can_still_admit_another_brand(self):
+        prefix = "green size 7 under two thousand"
+        for word in prefix.split():
+            self.assertNotIn("commit", self.agent.observe(word))
+        self.assertIn("max_price", self.agent.snapshot()["open"])
+        _, first = self.ask(prefix + " rupees, running shoes")
+        _, other = self.ask(prefix + " five hundred rupees, sneakers")
+        self.assertNotEqual(first["brand"], other["brand"])

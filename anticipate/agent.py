@@ -20,24 +20,33 @@ from .parser import FIELDS, Parser
 POOL_K = 300          # products one pooled search may return
 
 
+def bounded_price(rd):
+    return (rd.open_fields == {"max_price"} and rd.constraints["min_price"] is None
+            and rd.constraints["max_price"] is not None and rd.best["max_price"] is not None)
+
+
 def possible_targets(candidates, rd):
     """Keep only products a completed request could isolate with the kit's five filters.
 
-    Within an identical non-price group, a future ceiling can isolate only a sole cheapest
-    row. With the ceiling already fixed, even that row must be alone. A price floor is
-    outside this argument, as are phrases still being parsed.
+    The pool already enforces the highest possible ceiling. The lowest ceiling that can
+    admit a group's cheapest row is the larger of its price and the amount already spoken.
+    If that admits a second row, no completion can separate them.
     """
-    if not candidates or len(candidates) == 1 or rd.open_fields or rd.constraints["min_price"] is not None:
+    if not candidates or len(candidates) == 1 or rd.constraints["min_price"] is not None:
         return candidates
+    if rd.open_fields and not bounded_price(rd):
+        return candidates
+    lowest = rd.best["max_price"] if rd.open_fields else rd.constraints["max_price"]
     groups = {}
     for product in candidates:
         key = tuple(product[field] for field in FIELDS)
         groups.setdefault(key, []).append(product)
     possible = []
     for group in groups.values():
-        if len(group) > 1 and rd.constraints["max_price"] is None:
+        if len(group) > 1:
             cheapest = min(product["price"] for product in group)
-            group = [product for product in group if product["price"] == cheapest]
+            limit = max(cheapest, lowest) if lowest is not None else cheapest
+            group = [product for product in group if product["price"] <= limit]
         if len(group) == 1:
             possible.append(group[0])
     return possible
@@ -92,14 +101,15 @@ class Agent:
             self._last_restart = rd.restart_at
             self.committed = None
         cands = self._candidates(rd, final=False)
+        ready = not rd.open_fields or bounded_price(rd)
         projected = False
-        if cands and len(cands) > 1 and not rd.open_fields:
+        if cands and len(cands) > 1 and ready:
             possible = possible_targets(cands, rd)
             if len(possible) == 1 and can_anticipate(word, rd, possible[0], self.history):
                 cands = possible
                 projected = True
         out = {"filters": dict(rd.best), "confidence": 0.0}
-        unique = cands[0] if cands is not None and len(cands) == 1 and not rd.open_fields else None
+        unique = cands[0] if cands and len(cands) == 1 and ready else None
         pid = unique["product_id"] if unique else None
         self.history.append(word_features(word, rd, unique, projected))
         if pid != self.unique:
