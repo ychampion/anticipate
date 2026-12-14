@@ -112,6 +112,11 @@ Run `python evaluate.py --agent agent.py --no-baseline --data stress/<set>.jsonl
 | cues | 600 | 1.000 | 12 | 49.8 |
 | unseen | 600 | 1.000 | 14 | 47.5 |
 | blind | 300 | 0.997 | 1 | 50.7 |
+| blind2 | 300 | 0.943 | 22 | 40.5 |
+
+The correction rules were shaped while studying `blind`, so its row flatters them. `blind2` was
+written afterwards and never used for design: it is the honest number, and late corrections are
+where the agent is still weakest.
 
 ## Historical experiments
 
