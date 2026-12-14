@@ -237,6 +237,7 @@ HI_PRICE_AFTER = {"tak", "se", "ke", "andar", "kam", "mein", "rupaye", "rupay", 
                   "neeche", "niche", "only", "limit"}
 
 # ---- corrections ------------------------------------------------------------------------------
+ADDITIONS = {"also", "and", "plus", "aur"}
 CORRECTION_CUES = {"oops", "sorry", "wait", "actually", "rather", "nahi", "nahin", "matlab",
                    "scratch", "instead", "correction", "mean", "meant", "change", "make", "switch",
                    "hold", "bad", "err", "erm", "nope", "galti", "update", "replace", "swap", "strike",

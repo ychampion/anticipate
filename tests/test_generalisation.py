@@ -234,3 +234,77 @@ class RequiredBudget(Requests):
             ("alabaster", "Tanaro kurta size M", 1100), ("graphite", "Urbanyx hoodie size M", 1100),
             ("sandy", "Zentrail jacket size M", 3700),
         ])
+
+
+class ClauseBoundaries(Requests):
+    suffixes = ("hued", "ish", "tinted", "toned", "coloured", "shaded")
+
+    def check_repair(self, text, field, replacement):
+        with self.subTest(text=text):
+            commits, product = self.ask(text)
+            self.assertEqual(product[field], replacement)
+            self.assertEqual(self.agent.outcome["status"], "exact")
+            self.assertEqual([pid for _, pid in commits], [product["product_id"]])
+
+    def test_labelled_afterthought(self):
+        for shade, item, brand, replacement in [
+            ("ash", "t-shirt", "Pacevo", "Loomsy"), ("ruby", "t-shirt", "Northweft", "Pacevo"),
+            ("onyx", "shirt", "Northweft", "Loomsy"), ("cobalt", "shirt", "Loomsy", "Northweft"),
+            ("rose", "dress", "Loomsy", "Mehrin"),
+        ]:
+            for suffix in self.suffixes:
+                prefix = f"Please show {shade}-{suffix} {item} size M, from {brand}"
+                self.check_repair(f"{prefix} — actually {replacement} for my trip", "brand", replacement)
+
+    def test_compact_sized_lists(self):
+        for brand, shade, detail, replacement in [
+            ("Tanaro", "malai", "shirt in M", "L"), ("Loomsy", "claret", "hoodie size M", "XL"),
+            ("Urbanyx", "army", "hoodie under 2500, small", "L"),
+            ("Northweft", "scarlet", "tee under 2300, medium size", "L"),
+            ("Mehrin", "canary", "kurta in XL", "M"),
+        ]:
+            for suffix in self.suffixes:
+                prefix = f"{brand} {shade}-{suffix} {detail}"
+                self.check_repair(f"{prefix} — actually size {replacement}", "size", replacement)
+
+    def test_compact_accessories(self):
+        for brand, shade, detail, replacement in [
+            ("Loomsy", "doodhiya", "cap", "red"), ("Horavo", "champagne", "watch under 3400", "black"),
+            ("Tikkra", "noir", "watch under 4000", "gold"), ("Carrafel", "coffee", "wallet under 750", "black"),
+            ("Urbanyx", "jade", "backpack under 1800", "red"),
+        ]:
+            for suffix in self.suffixes:
+                prefix = f"{brand} {shade}-{suffix} {detail}"
+                self.check_repair(f"{prefix} — actually {replacement}", "colour", replacement)
+
+    def test_unfamiliar_interruption(self):
+        interjections = ("whoopsie hrrm achhaaa uhuhh oopla uffo yikesy pardonme achhoo egads "
+                         "dhatt ohoho hmmmmm yaarrr woopsies holdit aargh scrapthat ehhh whoaaa "
+                         "halto eksec hainji whoopsadaisy ahoyy goshh oofda geeez bzzzt oyvey")
+        for word in interjections.split():
+            text = f"Show me a red Pacevo t-shirt size M, {word} sorry I mean size S for a gift"
+            self.check_repair(text, "size", "S")
+
+    def test_new_field_after_conjunction(self):
+        for shade, template in [
+            ("sapphire", "Show me a Northweft shirt size M under 2000, and in {}"),
+            ("emerald", "Show me a Mehrin kurta size M under 2000, also {}"),
+            ("oatmeal", "Find a Loomsy shirt size M below 2000, and in {}"),
+            ("midnight", "Find a Strydo hoodie {} under 2100, plus M"),
+            ("vermilion", "Can you get me a Pacevo {} tee under 1300, also M"),
+        ]:
+            for suffix in self.suffixes:
+                prefix = template.format(f"{shade}-{suffix}")
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(prefix + " for work")
+                    self.assertTrue(self.agent.parser.parse(prefix.split()).addition)
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+    def test_repeating_a_filter_is_not_an_addition(self):
+        for text in ("show me red and blue", "under one thousand and five hundred rupees"):
+            self.assertFalse(self.agent.parser.parse(text.split()).addition)
+
+    def test_price_lead_resumes_the_list(self):
+        prefix = "Loomsy claret-hued hoodie size M under"
+        commits, product = self.ask(prefix + " 2000 for a gift")
+        self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])

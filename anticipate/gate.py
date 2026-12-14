@@ -5,6 +5,7 @@ estimates the chance of that correction from the words heard so far:
 
   pending        a correction cue was heard and its new value hasn't arrived     -> never commit
   resolved       a correction already happened; a second one is rare
+  addition       a conjunction introduced a previously missing field
   projected      only one match can become unique, and the request is continuing
   boundary       a risky phrase ending or a possible correction lead: price one word of waiting
   complete_pause the request is complete and the shopper paused (",", ".") -- the
@@ -26,7 +27,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import lexicon as L
-from .parser import FIELDS, tokenize
+from .parser import FIELDS, SOFT_CUES, tokenize
 
 SIZELESS = {"caps", "watches", "headphones", "wallets", "backpacks"}
 INTRODUCERS = {"only", "from", "by", "in", "size", "uk", "waist", "budget", "under", "below",
@@ -34,9 +35,11 @@ INTRODUCERS = {"only", "from", "by", "in", "size", "uk", "waist", "budget", "und
                "colour", "color", "not", "less", "up", "upto", "rs", "for", "than", "aur", "matlab",
                "number", "like", "um", "uh", "hmm", "oh", "plus", "with", "wala", "wali"}
 TABLE_PATH = Path(__file__).with_name("gate_table.json")
-STATES = ("resolved", "projected", "boundary", "complete_pause", "pause", "introducer", "complete", "plain")
+STATES = ("resolved", "addition", "projected", "boundary", "complete_pause", "pause", "introducer", "complete", "plain")
 PRICE_START = L.PRICE_CUES | {"up"} | set(L.HI_FIXED) | set(L.HI_FRACTIONS)
 REPAIR_START = {"no", "not", "or", "i", "my", "hold", "change"}
+CONTINUATIONS = ((INTRODUCERS | PRICE_START | L.HI_PRICE_AFTER | set(L.EN_UNITS) | set(L.HI_NUMS)
+                  | {word for phrase in L.PRICE_PHRASES for word in phrase}) - SOFT_CUES)
 
 
 class Features(NamedTuple):
@@ -65,7 +68,7 @@ def can_anticipate(word, rd, product, history, candidates):
     token = tokenize(L.romanise(word))
     if pending_correction(rd) or token.text in REPAIR_START:
         return False
-    if rd.corrections or token.text in ("also", "and", "plus", "aur"):
+    if rd.corrections or token.text in L.ADDITIONS or (rd.addition and not token.stop):
         return True
     if (rd.ends_value and described(rd, product) and rd.constraints["brand"]
             and rd.constraints["max_price"] is None
@@ -89,6 +92,47 @@ def pending_correction(rd):
     """A correction cue with no new value after it yet ("... size 8, sorry, ...")."""
     return rd.last_correction >= 0 and not any(m.start > rd.last_correction and not m.open
                                                for m in rd.mentions)
+
+
+def interrupted(history, rd, pauses):
+    """An unfamiliar first word after a pause isn't evidence the shopper has resumed the list."""
+    if not pauses or pauses[0] == len(history):
+        return False
+    first, current = history[pauses[0]].text, history[-1].text
+    if first in L.RELEASE_VERBS:
+        return True
+    if rd.ends_value:
+        return False
+    if first in SOFT_CUES and current in L.SIZE_CUES and rd.constraints["size"]:
+        return True
+    return current not in CONTINUATIONS and (len(history) == pauses[0] + 1 or first in SOFT_CUES)
+
+
+def list_ending(history, rd, product, onset):
+    """A labelled afterthought or the last slot of a terse list can end a turn without punctuation."""
+    if not rd.mentions or rd.open_fields or history[-1].stop:
+        return False
+    current = history[-1]
+    previous = history[-2].text if len(history) > 1 else None
+    unpriced = rd.constraints["max_price"] is None
+    if (unpriced and rd.ends_value and not current.projected and len(history) >= 3 and history[-3].stop
+            and previous in L.SIZE_CUES | {"only", "from", "by"} and described(rd, product)):
+        return True
+    lead = rd.mentions[0].start
+    if lead and not (lead == 1 and history[0].text in ("a", "an", "the", "ek")):
+        return False
+    if not product["size"] and unpriced:
+        if not rd.constraints["category"]:
+            return current.projected and rd.ends_value
+        return rd.ends_value or current.text in PRICE_START
+    if not described(rd, product):
+        return False
+    field = rd.mentions[-1].field
+    if field == "size":
+        return ((current.complete and (rd.ends_value or current.text in L.SIZE_CUES))
+                or (rd.ends_value and previous in L.SIZE_CUES | {"in"}))
+    return (field == "max_price" and rd.ends_value and previous in PRICE_START
+            and (len(history) == onset or not product["size"]))
 
 
 def at_boundary(history, rd, onset, pauses):
@@ -136,9 +180,13 @@ class Gate:
             if current.stop and t == onset:
                 return "boundary", 0
             return "resolved", min(t - onset, 2)
+        pauses = [k for k in range(onset, t + 1) if history[k - 1].stop]
+        if rd.addition and not current.stop and not current.projected:
+            return "addition", 0
+        if interrupted(history, rd, pauses) or list_ending(history, rd, product, onset):
+            return "boundary", 0
         if current.projected:
             return "projected", 0
-        pauses = [k for k in range(onset, t + 1) if history[k - 1].stop]
         if at_boundary(history, rd, onset, pauses):
             return "boundary", 0
         if pauses:

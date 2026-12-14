@@ -66,6 +66,7 @@ class Reading:
     restart_at: int = -1   # token index of the last "start over"/"reset", or -1
     restart_word: int = 0  # word index in original words after the last restart
     ends_value: bool = False
+    addition: bool = False
 
 
 class Parser:
@@ -508,7 +509,7 @@ class Parser:
             self._price(toks, i, final, mentions, used)
             i += 1
 
-        return self._resolve(mentions, excluded, corrections, last_corr, n, restart_at, restart_word)
+        return self._resolve(mentions, excluded, corrections, last_corr, toks, restart_at, restart_word)
 
     @staticmethod
     def _released(toks, i):
@@ -689,7 +690,7 @@ class Parser:
         used.update(range(i, end + 1))
         mentions.append(Mention("max_price", value, i, end, open=open_, bound=bound))
 
-    def _resolve(self, mentions, excluded, corrections, last_corr, n, restart_at=-1, restart_word=0):
+    def _resolve(self, mentions, excluded, corrections, last_corr, toks, restart_at=-1, restart_word=0):
         cons, best, open_fields = {}, {}, set()
         for f in FIELDS + ("max_price",):
             ms = [m for m in mentions if m.field == f]
@@ -725,9 +726,12 @@ class Parser:
             cons[f] = cur
         mins = [m for m in mentions if m.field == "min_price"]
         cons["min_price"] = mins[-1].values if mins else None
-        ends_value = bool(mentions and mentions[-1].end == n - 1 and mentions[-1].values is not None)
+        ends_value = bool(mentions and mentions[-1].end == len(toks) - 1 and mentions[-1].values is not None)
+        addition = (ends_value and not open_fields and len(mentions) > 1
+                    and any(token.text in L.ADDITIONS for token in toks[mentions[-2].end + 1:mentions[-1].start])
+                    and all(earlier.field != mentions[-1].field for earlier in mentions[:-1]))
         return Reading(cons, best, open_fields, corrections, last_corr, excluded, mentions, restart_at,
-                       restart_word, ends_value)
+                       restart_word, ends_value, addition)
 
 
 def _is_correction_tail(toks, i):
