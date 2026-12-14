@@ -4,7 +4,7 @@ Per request:
   observe(word) -> re-parse the words so far into constraints (parser.py)
                 -> when two filters are known, fetch a candidate pool with ONE counted search
                 -> narrow the pool in memory to the products every constraint still allows
-                -> commit when exactly one product is left and the gate (gate.py) says the
+                -> commit when only one product can be singled out and the gate (gate.py) says the
                    chance that a later correction changes it is low enough
   finish()      -> re-parse the full request and check the answer against it; search again only
                    if the pool cannot answer
@@ -13,12 +13,34 @@ import os
 
 from search import load_catalogue
 
-from .gate import Gate, pending_correction, word_features
+from .gate import Gate, can_anticipate, pending_correction, word_features
 from .llm import Resolver
 from .parser import FIELDS, Parser
 
 POOL_K = 300          # products one pooled search may return
 
+
+def possible_targets(candidates, rd):
+    """Keep only products a completed request could isolate with the kit's five filters.
+
+    Within an identical non-price group, a future ceiling can isolate only a sole cheapest
+    row. With the ceiling already fixed, even that row must be alone. A price floor is
+    outside this argument, as are phrases still being parsed.
+    """
+    if not candidates or len(candidates) == 1 or rd.open_fields or rd.constraints["min_price"] is not None:
+        return candidates
+    groups = {}
+    for product in candidates:
+        key = tuple(product[field] for field in FIELDS)
+        groups.setdefault(key, []).append(product)
+    possible = []
+    for group in groups.values():
+        if len(group) > 1 and rd.constraints["max_price"] is None:
+            cheapest = min(product["price"] for product in group)
+            group = [product for product in group if product["price"] == cheapest]
+        if len(group) == 1:
+            possible.append(group[0])
+    return possible
 
 
 class Agent:
@@ -40,7 +62,7 @@ class Agent:
         self.committed = None
         self.onset = None           # word index (1-based) where the current unique product began
         self.unique = None
-        self.history = []           # per word: (pause?, request complete?, introduces a value?)
+        self.history = []
         self.trace = []
         self.last_gate = None       # the gate's reading at the last word (for the demo UI)
         self.seen = {}              # products returned by this request's searches
@@ -55,10 +77,16 @@ class Agent:
             self._last_restart = rd.restart_at
             self.committed = None
         cands = self._candidates(rd, final=False)
+        projected = False
+        if cands and len(cands) > 1 and not rd.open_fields:
+            possible = possible_targets(cands, rd)
+            if len(possible) == 1 and can_anticipate(word, rd, possible[0], self.history):
+                cands = possible
+                projected = True
         out = {"filters": dict(rd.best), "confidence": 0.0}
         unique = cands[0] if cands is not None and len(cands) == 1 and not rd.open_fields else None
         pid = unique["product_id"] if unique else None
-        self.history.append(word_features(word, rd, unique))
+        self.history.append(word_features(word, rd, unique, projected))
         if pid != self.unique:
             self.unique, self.onset = pid, len(self.words)
         self.last_gate = None

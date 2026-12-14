@@ -30,15 +30,15 @@ def fit(requests):
         for w in r["words"]:
             out = probe.observe(w)
             if probe.unique and out.get("state") not in (None, "pending"):
-                name, held = Gate.state(probe.history, probe.parser.parse(probe.words),
-                                        None, probe.onset)
+                name, held = out["state"], probe.last_gate["held"]
                 c = counts[(name, held)]
                 c[0] += 1
                 c[1] += probe.unique == r["target"]
-                c[2] += (len(r["words"]) - len(probe.words)) / len(r["words"])
+                left = len(r["words"]) - len(probe.words)
+                c[2] += (min(1, left) if name == "boundary" else left) / len(r["words"])
     table = collections.defaultdict(dict)
     for (name, held), (n, ok, share) in counts.items():
-        # confidence, and the typical share of the request still to come in this state
+        # At a phrase boundary, waiting costs one word, not the whole remaining bonus.
         table[name][str(held)] = [round((ok + 1) / (n + 2), 4), round(share / n, 4)]
     return dict(table), counts
 
@@ -73,7 +73,7 @@ def main():
     TABLE_PATH.write_text(json.dumps(table, indent=1, sort_keys=True))
     for (name, held), (n, ok, share) in sorted(counts.items()):
         p, s = table[name][str(held)]
-        print(f"{name:15} held {held}:  n={n:4}  right={ok:4}  confidence={p:.3f}  share left={s:.3f}  EV={p*0.6*s-(1-p):+.3f}")
+        print(f"{name:15} held {held}:  n={n:4}  right={ok:4}  confidence={p:.3f}  share at stake={s:.3f}  EV={p*0.6*s-(1-p):+.3f}")
     print("wrote", TABLE_PATH)
 
 
