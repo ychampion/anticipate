@@ -550,8 +550,21 @@ class Parser:
         prev_stop = toks[i - 1].stop if i else True
         is_last = i == n - 1 and not final and not toks[i].stop
         if t in ("extra", "double", "triple", "2x", "x") and is_last:
-            mentions.append(Mention("size", None, i, i, open=True))
+            domain = None
+            if not negated(i):
+                if t in ("double", "2x"):
+                    domain = {"XXL"}
+                elif t == "extra" and prev in L.SIZE_CUES and not prev_stop:
+                    domain = set(L.EXTRA_SIZES.values())
+            mentions.append(Mention("size", domain, i, i, open=True))
             return
+        labelled = (prev in ("size", "sz") and not prev_stop or
+                    i + 1 < n and toks[i + 1].text in ("size", "sz") and not toks[i].stop)
+        if (labelled and len(t) >= 4 and t not in self.known_words and t not in self.brands
+                and t not in L.SIZE_WORDS):
+            matches = [form for form, size in L.SIZE_WORDS.items() if size and _edit1(t, form)]
+            if len(matches) == 1:
+                t = matches[0]
         if t in L.LETTER_SIZES or t in L.SIZE_WORDS:
             if t in ("s", "m", "l") and prev in ("a", "the", "mr", "ms"):
                 return
@@ -626,6 +639,9 @@ class Parser:
         elif (cue_before or cue_after) and looks_size and open_:
             m = Mention("size", None, i, end, open=True)
             m.guess = sval if sval in self.sizes else None
+            if (m.guess and i == end and not negated(i) and t not in L.EN_TENS
+                    and (prev in ("uk", "us", "eu", "waist") or t in L.EN_UNITS)):
+                m.values = {sval}
             mentions.append(m)
 
     def _price(self, toks, i, final, mentions, used):
@@ -701,7 +717,10 @@ class Parser:
             if opens:
                 open_fields.add(f)
                 o = opens[-1].values
-                cur = None if (o is None or cur is None) else cur | set(o)
+                if f == "size" and o and not last_closed:
+                    cur = set(o)
+                else:
+                    cur = None if (o is None or cur is None) else cur | set(o)
             cons[f] = cur
         mins = [m for m in mentions if m.field == "min_price"]
         cons["min_price"] = mins[-1].values if mins else None

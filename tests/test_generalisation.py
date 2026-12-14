@@ -165,3 +165,46 @@ class MissingNoun(Requests):
     def test_title_evidence_outweighs_spending_the_budget(self):
         _, product = self.ask("Urbanyx navy XS logo style under 3100")
         self.assertEqual(product["category"], "hoodies")
+
+
+class TypedSizes(Requests):
+    def test_near_spelling_only_in_a_size_slot(self):
+        for size, spellings in [
+            ("S", "smalz smail smaal smoll smadl smally smaall smalx samll smafl"),
+            ("M", "midium meidum mediom medimu mediun mediium meedium mediam mdeium meduim"),
+            ("L", "laarge larje largy lerge largg lagre larhe largr lrage larrge"),
+        ]:
+            for index, word in enumerate(spellings.split()):
+                label = f"size {word}" if index % 2 else f"{word} size"
+                text = f"Tanaro maroon kurta {label} under 1400 for my recital"
+                with self.subTest(text=text):
+                    commits, product = self.ask(text)
+                    self.assertEqual(product["size"], size)
+                    self.assertEqual([pid for _, pid in commits], [product["product_id"]])
+                    self.assertIsNone(self.agent.parser.parse([word], final=True).best["size"])
+
+    def test_typed_numbers_before_another_filter(self):
+        for cue in ("uk:", "uk=", "uk-", "size:", "sz=", "sz-"):
+            for number, word in enumerate("seven eight nine ten eleven".split(), 7):
+                prefix = f"Show me Strydo blue running shoes {cue}{word}"
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(prefix + " under 9000 for cross-country practice")
+                    self.assertEqual(product["size"], str(number))
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+    def test_size_degree_before_the_unit(self):
+        for shade, item in [("navy", "Tanaro shirt"), ("white", "Loomsy shirt"), ("beige", "Loomsy shirt"),
+                            ("maroon", "Tanaro kurta"), ("yellow", "Mehrin kurta")]:
+            for suffix in ("hued", "ish", "tinted", "toned", "coloured", "shaded"):
+                prefix = f"Find {shade}-{suffix} {item} size double"
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(prefix + " XL for an excursion")
+                    self.assertEqual(product["size"], "XXL")
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+    def test_open_size_can_still_have_several_completions(self):
+        for text in ("Tanaro maroon kurta size extra", "Tanaro blue jeans waist thirty"):
+            self.agent.start("test")
+            for word in text.split():
+                self.assertNotIn("commit", self.agent.observe(word))
+            self.assertIn("size", self.agent.snapshot()["open"])

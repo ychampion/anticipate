@@ -112,7 +112,8 @@ class Agent:
                 cands = possible
                 projected = True
         out = {"filters": dict(rd.best), "confidence": 0.0}
-        unique = cands[0] if cands and len(cands) == 1 and ready else None
+        typed_size = rd.open_fields == {"size"} and rd.constraints["size"] is not None
+        unique = cands[0] if cands and len(cands) == 1 and (ready or typed_size) else None
         pid = unique["product_id"] if unique else None
         self.history.append(word_features(word, rd, unique, projected))
         if pid != self.unique:

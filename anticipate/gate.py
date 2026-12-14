@@ -96,6 +96,8 @@ def at_boundary(history, rd, onset, pauses):
         if pauses and current.text in PRICE_START | {"to", "more"}:
             return True
     if rd.mentions and rd.mentions[-1].field == "size":
+        if current.complete and "size" in rd.open_fields and rd.best["size"]:
+            return True
         if fresh and current.stop and not current.complete:
             return True
         labelled = onset > 1 and history[onset - 2].text in L.SIZE_CUES
