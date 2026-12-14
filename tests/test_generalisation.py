@@ -401,3 +401,55 @@ class RepairScope(Requests):
         prefix = "Can I see a Strydo olive hoodie size S, no more"
         commits, product = self.ask(prefix + " than 1500 for my trip")
         self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+
+class PriceHandoff(Requests):
+    def test_binding_price_lead_confirms_the_remaining_filter(self):
+        for shade, item, limit in [
+            ("bordeaux", "Northweft tee", 700), ("peach", "Tanaro shirt", 1400),
+            ("jaitooni", "Loomsy shirt", 1800), ("charcoal", "Pacevo track pants", 1700),
+            ("safeid", "Tanaro kurta", 1200),
+        ]:
+            for suffix, cue in zip(ClauseBoundaries.suffixes, ("under", "below", "max", "within", "budget", "up to")):
+                prefix = f"Please find {shade}-{suffix} {item} size M,"
+                text = f"{prefix} {cue} {limit} for our trip"
+                with self.subTest(text=text):
+                    commits, product = self.ask(text)
+                    self.assertEqual(self.agent.outcome["status"], "exact")
+                    self.assertGreater(self.agent.trace[len(prefix.split()) - 1][1], 1)
+                    self.assertEqual(commits, [(len(prefix.split()) + 1, product["product_id"])])
+
+    def test_redundant_budget_does_not_confirm_an_aside(self):
+        for brand, shade, item, limit in [
+            ("Loomsy", "slaty", "hoodie", 4000), ("Northweft", "kaala", "shirt", 1900),
+            ("Mehrin", "peele", "kurta", 1700), ("Northweft", "neeli", "shirt", 2200),
+            ("Mehrin", "magenta", "dress", 3900),
+        ]:
+            for suffix in ClauseBoundaries.suffixes:
+                prefix = f"{brand} {shade}-{suffix} {item}, size M, under {limit}"
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(prefix + " — actually size L please")
+                    self.assertEqual(product["size"], "L")
+                    self.assertEqual([pid for _, pid in commits], [product["product_id"]])
+                    commits, product = self.ask(prefix + " for the reunion")
+                    self.assertEqual(product["size"], "M")
+                    self.assertEqual(commits, [(len(prefix.split()) + 1, product["product_id"])])
+
+
+class UnknownReplacements(Requests):
+    def test_first_unique_repair_needs_no_more_searches(self):
+        for brand, detail, category, nouns in [
+            ("Strydo", "green UK 9", "running shoes",
+             "trailstriders roadracers tempo-racers trackkicks sprint-trainers marathonners"),
+            ("Tanaro", "navy size M", "shirts", "turncollar workbutton poplinwear dressfront buttonpiece collar-top"),
+            ("Northweft", "blue waist 32", "jeans", "five-pockets bootcuts slimdenims selvedges straightcuts denimbottoms"),
+            ("Strydo", "olive size M", "hoodies", "hoodshell loopback-top fleecehood zipthrough hoodpull hoodiesweat"),
+            ("Northweft", "brown size M", "jackets", "rainmac peacoats halfcoats stormshell windlayer harringtons"),
+        ]:
+            for noun in nouns.split():
+                text = f"Can I see {brand} caps, actually {noun} in {detail}"
+                with self.subTest(text=text):
+                    commits, product = self.ask(text)
+                    self.assertEqual(commits, [])
+                    self.assertEqual(product["category"], category)
+                    self.assertEqual(self.agent.searches, 1)

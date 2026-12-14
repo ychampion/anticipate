@@ -16,7 +16,6 @@ from search import load_catalogue, tokens
 
 from .gate import Gate, can_anticipate, pending_correction, word_features
 from .lexicon import category_hints
-from .llm import Resolver
 from .parser import FIELDS, Parser
 
 POOL_K = 300          # products one pooled search may return
@@ -84,7 +83,6 @@ class Agent:
         if max_wasted is None and os.environ.get("AGENTX_MAX_WASTED"):
             max_wasted = int(os.environ["AGENTX_MAX_WASTED"])
         self.max_wasted = max_wasted        # tunable cap on searches beyond the first (None: no cap)
-        self.resolver = Resolver()          # optional; off unless AGENTX_LLM=1
         self.start("")
 
     # -- lifecycle -------------------------------------------------------------------------------
@@ -187,17 +185,13 @@ class Agent:
             if (readings and not c["category"] and c["max_price"] is not None and not rd.corrections
                     and c["min_price"] is None and all(not item["size"] or c["size"] for item in readings)):
                 return self._fallback(rd, readings, use_budget=True)
-        release_pool = None
         after_cue = {m.field for m in rd.mentions if m.start > rd.last_correction and not m.open}
         before_cue = {m.field for m in rd.mentions if m.end < rd.last_correction and not m.open}
         unreadable_fix = rd.last_correction >= 0 and not (after_cue & before_cue)
-        if unreadable_fix:
-            # A correction whose new value we could not read ("casual shoes, or rather <unknown>,
-            # brown"): one field said before the cue no longer holds, and its old value is ruled
-            # out. Try each such field; if every try that leaves one product agrees, that is the
-            # answer. Otherwise keep the products the tries left, for the resolver or the fallback.
+        if unreadable_fix and not cands:
+            # The closest field to the cue that admits a unique replacement wins.
             before = [m for m in rd.mentions if m.end < rd.last_correction and not m.open]
-            uniques, union, seen = [], {}, set()
+            seen = set()
             for m in reversed(before):                  # nearest the cue first
                 f = m.field
                 if f in seen:
@@ -213,18 +207,8 @@ class Agent:
                 rd.constraints[f] = saved
                 if old_ex is not None:
                     rd.excluded[f] = old_ex
-                if got:
-                    if len(got) == 1:
-                        uniques.append(got[0]["product_id"])
-                    for p in got:
-                        union[p["product_id"]] = p
-            nothing_fits = not cands                    # what was said contradicts itself
-            if nothing_fits and uniques and len(set(uniques)) == 1:
-                return uniques[0]
-            if union:
-                release_pool = list(union.values())
-                if nothing_fits and uniques and not self.resolver.enabled:
-                    return uniques[0]                   # offline: the field nearest the cue
+                if got and len(got) == 1:
+                    return got[0]["product_id"]
         if cands == [] and self.pool and not self.pool_truncated:
             # nothing fits: one filter was probably misheard. Drop one at a time, least sure first.
             for f in ("size", "max_price", "colour", "category"):
@@ -236,20 +220,6 @@ class Agent:
                     if len(relaxed) == 1:
                         return relaxed[0]["product_id"]
                     break
-        if self.resolver.enabled:
-            pool = cands
-            if release_pool:                            # let the resolver weigh both readings
-                ids = {p["product_id"] for p in cands or []}
-                pool = (cands or []) + [p for p in release_pool if p["product_id"] not in ids]
-            if not pool and self.pool and not self.pool_truncated:
-                for f in ("colour", "category", "size"):     # widen until something fits
-                    rd.constraints[f] = None
-                    pool = self._candidates(rd, final=True)
-                    if pool:
-                        break
-            pid = self.resolver.pick(" ".join(self.words), pool or [])
-            if pid:
-                return pid
         return self._fallback(rd, cands) or (None if rd.restart_at >= 0 else self.committed)
 
     def snapshot(self, final=False):

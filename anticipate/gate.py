@@ -70,12 +70,12 @@ def can_anticipate(word, rd, product, history, candidates):
         return False
     if rd.corrections or token.text in L.ADDITIONS or (rd.addition and not token.stop):
         return True
-    if (rd.ends_value and described(rd, product) and rd.constraints["brand"]
+    if ((rd.ends_value or token.text in PRICE_START) and described(rd, product) and rd.constraints["brand"]
             and rd.constraints["max_price"] is None
             and all(item[field] == product[field] for item in candidates for field in FIELDS)):
         # No remaining attribute except the budget can separate these rows.
         tiers = {item["price"] for item in candidates}
-        if rd.mentions[-1].field == "brand" or (len(tiers) == 2 and not token.stop):
+        if (rd.ends_value and rd.mentions[-1].field == "brand") or (len(tiers) == 2 and not token.stop):
             return True
     if token.stop or word.endswith("."):
         return False
@@ -108,6 +108,10 @@ def interrupted(history, rd, pauses):
     return current not in CONTINUATIONS and (len(history) == pauses[0] + 1 or first in SOFT_CUES)
 
 
+def labelled_clause(history, end):
+    return end >= 3 and history[end - 3].stop and history[end - 2].text in L.SIZE_CUES | {"only", "from", "by"}
+
+
 def list_ending(history, rd, product, onset):
     """A labelled afterthought or the last slot of a terse list can end a turn without punctuation."""
     if not rd.mentions or rd.open_fields or history[-1].stop:
@@ -115,8 +119,8 @@ def list_ending(history, rd, product, onset):
     current = history[-1]
     previous = history[-2].text if len(history) > 1 else None
     unpriced = rd.constraints["max_price"] is None
-    if (unpriced and rd.ends_value and not current.projected and len(history) >= 3 and history[-3].stop
-            and previous in L.SIZE_CUES | {"only", "from", "by"} and described(rd, product)):
+    if (unpriced and rd.ends_value and not current.projected and labelled_clause(history, len(history))
+            and described(rd, product)):
         return True
     lead = rd.mentions[0].start
     if lead and not (lead == 1 and history[0].text in ("a", "an", "the", "ek")):
@@ -128,6 +132,10 @@ def list_ending(history, rd, product, onset):
     if not described(rd, product):
         return False
     field = rd.mentions[-1].field
+    # A redundant budget doesn't confirm the value in a comma-delimited aside.
+    if not current.projected and history[onset - 1].stop and labelled_clause(history, onset):
+        if current.text in PRICE_START or (field == "max_price" and rd.ends_value):
+            return True
     if field == "size":
         return ((current.complete and (rd.ends_value or current.text in L.SIZE_CUES))
                 or (rd.ends_value and previous in L.SIZE_CUES | {"in"}))

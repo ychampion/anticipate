@@ -16,27 +16,29 @@ Built by team **Error 404** for Techfest 2026-27 AgentX, Challenge 1 (Anticipato
 
 ## Why it is different
 
-- **It reads ahead.** Every word updates what each filter can still be: category, colour, size, brand,
-  price. One search fetches the pool, and the candidates shrink locally as you keep talking.
+- **It reads ahead.** A match isn't necessarily a possible answer. If two products have the same
+  category, colour, size and brand, no price ceiling can single out the dearer one.
 - **It knows when to wait.** Before showing anything, a gate estimates the chance a correction is still
   coming ("actually, XL") and commits only when the expected gain beats the cost of being wrong. Those
-  probabilities are measured, not guessed (see calibration below).
+  probabilities are estimated from dev requests by `python tools/train_gate.py`.
 - **It understands how India shops.** Indian English, romanised Hindi ("teen hazaar se kam", "nahi nahi,
   das"), number words, "double XL", self-corrections in either language.
-- **It runs anywhere.** Standard-library Python, no model call per request, 0.32 ms per word. A million
-  requests cost about 1.2 CPU-hours.
+- **It runs offline.** Standard-library Python, counted local searches and no external services.
 
 ## Results
 
 | dev.jsonl (300 requests) | Anticipate | baseline |
 |---|---|---|
-| **Score** | **46.4** | 20.0 |
+| **Score** | **52.4** | 20.0 |
 | Accuracy | **1.000** | 0.527 |
-| Earliness | 16.3% of the request (best possible 16.3%) | 0% |
-| Wrong commits | 10 (all in requests with a correction) | 0 |
+| Earliness | 20.8% of the request | 0% |
+| Wrong commits | 0 | 0 |
 | Searches per request | 1.02 | 1.53 |
-| Latency | 0.32 ms per word | - |
-| Held-out score (gate table fitted on 2/3, scored on 1/3) | 45.7 to 46.3 | - |
+| Latency | 0.38 ms per word | - |
+
+`python evaluate.py --agent agent.py --no-baseline --data dev.jsonl` measures the agent on its
+gate-training set. The scorer prints 16.3% as “best possible” from the supplied `earliest` tags,
+but awards credit for an earlier correct display too. Latency depends on the machine.
 
 ## Try it
 
@@ -54,6 +56,8 @@ Some shops would rather show a product one word later than risk showing the wron
 `AGENTX_WAIT_COMPLETE=1` and the agent holds one extra word at the moment a request first sounds
 complete without a pause, which is where most late corrections land ("... in golden no no, in blue").
 
+Historical comparison before the current gate and projection rules:
+
 | Set | Default: score / wrong commits | Cautious: score / wrong commits |
 |---|---|---|
 | dev | 46.4 / 10 | 46.1 / 8 |
@@ -70,10 +74,7 @@ scores higher on three of the four sets, so it stays the default for the benchma
 |---|---|
 | `AGENTX_WAIT_COMPLETE=1` | cautious mode (above). |
 | `AGENTX_MIN_EV=x` | commit threshold on the expected gain (default 0.0). |
-| `AGENTX_MAX_WASTED=n` | cap on searches beyond the first, per request. `0` gives 1.00 searches per request at accuracy 0.977. |
-| `AGENTX_LLM=1` | optional LLM resolver for wording the vocabulary doesn't know (needs the `anthropic` package and a key). Runs only in `finish()`, only when several products are left, and can only pick one of them. Off for the benchmark. |
-| `AGENTX_LLM_BUDGET=d` | hard spend limit for the resolver, in US dollars (default 1.0). |
-| `AGENTX_LLM_EFFORT=e` | resolver effort, `low` (default) to `max`. `high` measured: +2 of 600 right, $0.41 vs $0.36. |
+| `AGENTX_MAX_WASTED=n` | cap on searches beyond the first, per request. |
 | `AGENTX_NO_EXTRA=1` | ignore the build-time vocabulary extension (`lexicon_extra.json`), for comparison. |
 
 How it works, step by step: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -88,7 +89,7 @@ How it works, step by step: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | `anticipate/gate.py` + `gate_table.json` | commit gate: chance a correction is still coming, and the expected-value rule |
 | `anticipate/agent.py` | one pooled search, candidate tracking, commit, final check |
 | `anticipate/lexicon_extra.json` | build-time lexicon extension: 753 synonyms, misspellings and Hindi words from one offline Claude run (`tools/expand_lexicon.py`, $0.43 once); read like the hand-written tables, no model at run time |
-| `anticipate/llm.py` | optional LLM resolver (off by default), with a dollar meter |
+| `anticipate/llm.py` | historical experiment, not imported by the agent |
 | `tools/expand_lexicon.py` | regenerates `lexicon_extra.json`; the prompt holds only the catalogue's category and colour names |
 | `tools/train_gate.py` | fits the gate table; `--cv 3` gives held-out scores |
 | `tools/calibration.py` | checks the gate's confidence against what really happened, per data set |
@@ -102,6 +103,20 @@ The starter kit files (`catalogue.csv`, `search.py`, `evaluate.py`, `dev.jsonl`)
 README is in `docs/KIT_README.md`.
 
 ## Robustness beyond dev
+
+Run `python evaluate.py --agent agent.py --no-baseline --data stress/<set>.jsonl` for each set.
+
+| Set | Requests | Accuracy | Wrong commits | Score |
+|---|---:|---:|---:|---:|
+| stress | 600 | 1.000 | 8 | 50.7 |
+| cues | 600 | 1.000 | 12 | 49.8 |
+| unseen | 600 | 1.000 | 14 | 47.5 |
+| blind | 300 | 0.997 | 1 | 50.7 |
+
+## Historical experiments
+
+The remaining tables and calibration notes describe the earlier runs in `outputs/`, not the
+current agent. The external resolver and its settings are no longer part of the runtime.
 
 | Set | Requests | Accuracy | Wrong commits | Score |
 |---|---|---|---|---|

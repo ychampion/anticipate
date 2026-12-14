@@ -160,7 +160,7 @@ const REASON = {
   introducer:"this word leads into a new detail, not a change to an old one",
   addition:"the shopper has just added a new detail rather than replacing an earlier one",
   resolved:"a correction already happened, and a second one is rare",
-  projected:"the other matches are the same item at a higher price, and a budget can only ever single out the cheapest",
+  projected:"only this product can be singled out by the remaining filters without changing an earlier detail",
   boundary:"this is a spot where people often take something back, and waiting costs just one word",
   pending:"a correction was just heard and its new value has not come yet"};
 
@@ -232,13 +232,13 @@ function drawWhy(s, word) {
   if (commitAt !== null && word === null) return;
   let t;
   if (s.out && s.out.commit && commitAt === hist.length - 1) {
-    t = g.state === "projected"
-      ? 'Shown at “' + esc(word) + '”: more than one product still matches, but ' + REASON.projected + ', so this is the only one you can end up asking for.' + gateLine(g)
+    t = s.candidates > 1
+      ? 'Shown at “' + esc(word) + '”: more than one product still matches, but ' + REASON.projected + '.' + gateLine(g)
       : 'Shown at “' + esc(word) + '”: only one product fits every reading of the words so far, so it can be wrong only if you change something already said. Here ' + REASON[g.state] + '.' + gateLine(g);
   } else if (commitAt !== null) {
     return;
   } else if (g) {
-    t = 'One product fits, but the agent waits: ' + REASON[g.state] + '.' + gateLine(g);
+    t = 'The agent waits: ' + REASON[g.state] + '.' + gateLine(g);
   } else if (s.candidates === null) {
     t = hist.length ? "Listening for two details before the first search." : "";
   } else {

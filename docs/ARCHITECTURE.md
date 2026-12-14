@@ -11,76 +11,50 @@ shown and 0.02 per extra search.
    into a *set of allowed values per filter*: category, colour, size, brand, maximum price.
    * *Last mention wins*, so a mid-request correction ("black, oops, grey") or a late constraint
      ("oh, and in blue") needs no special case.
-   * *Open phrases stay loose.* A phrase the next word could still change contributes everything
-     it could become. "under one thousand ..." allows up to 1,999 (it may become "one thousand
-     five hundred"), "running ..." allows the current category or running shoes. So the allowed
-     set is always a superset of the truth.
+   * *Open phrases stay loose.* "Under one thousand ..." allows a ceiling from 1,000 to 1,999;
+     the shopper might add "five hundred". A size prefix can narrow the pool if the possible
+     completions are known, but an unbounded amount cannot justify a projection.
    * *Ambiguous words give sets*: "shoes" is {running shoes, sneakers}, "dark blue" is {navy, blue}.
-   * *Vocabulary* is hand-written plus a build-time extension: one offline Claude run ($0.43, once)
-     listed 753 synonyms, misspellings and Hindi words for the catalogue's categories and colours.
-     They are merged as static tables, so no model runs per request.
+   * *Vocabulary* combines static tables with size domains, category terms and brands from the
+     catalogue. A number specific to one category can be read beside its description before the
+     unit arrives; a currency marker, price phrase or incompatible category prevents that inference.
 2. **One pooled search** (`agent.py`). When two filters are known, one counted search fetches every
    product of the first reliable filter (brand, else category, else colour). Later words narrow
    this pool in memory. A correction that leaves the pool's own filter triggers a new search. Dev
    average: 1.02 searches per request.
-3. **Uniqueness is a proof.** Each request's full filters match exactly one product. If the
-   allowed sets leave one product, every later filter either keeps it or would leave none, which
-   cannot happen. So that product is the target, *unless a later word changes a filter already
-   given*: a correction.
-4. **The gate prices that one risk** (`gate.py`). It names the moment from how people talk:
+3. **Project possible answers** (`possible_targets`). Group matches by category, colour, size and
+   brand. Equality filters cannot split a group, so a maximum price can isolate only its unique
+   cheapest member. For an unfinished ceiling in `[low, high]`, the pool already enforces `high`;
+   if two rows fit at `max(low, cheapest)`, no larger ceiling can isolate one of them either.
+   A price floor or an unresolved non-price field disables this projection.
 
-   | State | Meaning | Confidence (dev) |
-   |---|---|---|
-   | pending | a correction cue with no new value yet | never commit |
-   | resolved | a correction already happened | 0.98 |
-   | complete_pause | every filter given, then a pause (",", ".") | 0.32: hold |
-   | pause | a pause since the product became unique | 0.84 -> 0.97 as words pass |
-   | introducer | this word introduces a value ("only", "from") | 0.98 |
-   | plain / complete | no warning sign | 0.95 -> 0.99 |
+   For example, suppose an otherwise identical pair costs 899 and 1,949. The pair still matches
+   at "under ...", but any valid ceiling isolating one row picks 899. With three identical rows
+   at 799, 899 and 1,499, "under one thousand ..." already rules out **all three** as unique
+   answers even though all three still match the loose upper bound.
+4. **Price the remaining risk** (`gate.py`). The proof assumes the current reading is right,
+   subsequent constraints only narrow it, and the final request isolates a product. A correction
+   breaks those assumptions. No display is allowed while a recognised correction is pending.
 
-   Each row stores P(right) and the typical share of the request left (*s*). The agent commits
-   when the expected gain P x 0.6 x s - (1 - P) is positive. The table is fitted by
-   `tools/train_gate.py` with Laplace smoothing; 3-fold cross-validation gives 45.7 to 46.3 held out,
-   against 46.4 in-sample.
-5. **Final check** (`finish()`). Re-parse the whole request and answer from the pool. If nothing
-   fits, drop one filter at a time (size, price, colour, category) within the pool. If a correction
-   names a value we can't read, release the corrected field. Only then search again, ranked by
-   the request's words. The optional LLM resolver sits here, choosing only among products left
-   (measured on unseen wording: accuracy 0.882 to 0.978, $0.003 per call, about one request in five).
+   A conjunction introducing a new field is different from a repeated field. An inline repair or
+   another filter after a repair can confirm a choice; successive pauses or a return to an earlier
+   attribute can leave a size in doubt. A price cue can distinguish the tiers of a pair, but a
+   redundant budget does not confirm a size given as a separate aside.
 
-## Why these choices
-
-* **Rules plus a learned gate, not an end-to-end model.** Every wrong commit costs 1.0, more than
-  the best early commit can earn (0.6), so the commit has to be explainable and bounded. The
-  parser can be shown correct (300/300 gold filters on dev); only the gate is statistical.
-* **Safety under unknown wording.** An unknown word adds no constraint, so the candidate set only
-  grows. Across 1,500 test requests no wrong commit came from an unknown word. The build-time
-  extension raised accuracy on unseen wording from 0.773 to 0.882 (score 36.3 to 42.1) and left
-  dev and stress unchanged.
-* **Cost.** No model calls at run time, no network, one search per request: about 4 ms of CPU per
-  request. The model's work is done once, at build time.
+   `python tools/train_gate.py` estimates `P(right)` and the share at stake `s` per state and hold
+   duration on dev. At a boundary `s` prices a one-word wait. Display when `P * 0.6 * s - (1 - P)`
+   clears the threshold. `python tools/calibration.py` checks these estimates against outcomes.
+5. **Check the full request** (`finish()`). Prefer a single exact match. When a shade or category
+   has multiple readings, ask which ones isolate a row without inventing another filter. Shade
+   preference, title evidence and closeness to a stated budget can break residual ties at finish,
+   never as a proof for early display. For an unreadable correction with no matches, try releasing
+   earlier fields nearest the cue first and stop at a unique replacement. All lookups go through
+   `tools.search`; the agent needs no credentials or network access.
 
 ## Limits
 
-The remaining wrong commits (10 on dev) are corrections that follow a complete request with no
-pause ("... in golden no no, in blue"). Nothing in the words before them predicts them. Swept
-across dev and three synthetic sets (2,400 requests), holding one more word on complete requests
-cuts wrong commits by about 30% but loses as much earliness (score 46.1 vs 46.4 on dev, lower on
-two of three other sets); raising the threshold to 0.05 cuts them by half at a larger loss. The
-default stays at the higher score; both are settings (`AGENTX_WAIT_COMPLETE`, `AGENTX_MIN_EV`).
-
-## Calibration
-
-The gate's table is a set of calibrated yes/no probabilities ("no correction is still coming"),
-the same output a typed decision model gives. `tools/calibration.py` measures it: ECE 0.013 on dev where
-the gate commits, 0.019-0.028 on the three held-out sets, with almost every held-out gap on the safe
-(under-confident) side. The one state that disagrees, a pause after a complete request, reflects
-our generator, not real shoppers (see README).
-
-## Future work
-
-- A typed decision model in the resolver, such as TypeSafe's Jev (released September 2026; returns a schema-bound
-  choice with a probability). Its output shape matches the resolver's task, picking one of the products left, and
-  a calibrated probability could feed the commit gate at ambiguous points.
-- A schema-constrained resolver reply (an enum of the candidate ids plus a confidence), so the
-  resolver can abstain below a threshold rather than return free text that we parse.
+Two requests can share the entire prefix up to a late change of mind. The gate estimates this
+risk; it cannot certify that a future correction is impossible. Live requests can also be
+ambiguous or contradictory, so `outcome` reports how many rows actually fit and which filters
+a fallback misses. `python -m unittest discover tests` includes contrasting continuations of
+shared prefixes, not just final product checks.
