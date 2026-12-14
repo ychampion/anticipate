@@ -25,7 +25,12 @@ POOL_K = 300          # products one pooled search may return
 @lru_cache(maxsize=1)
 def vocabulary():
     rows = load_catalogue()
-    return {row["brand"] for row in rows}, {row["size"] for row in rows if row["size"]}, category_hints(rows)
+    domains = {}
+    for row in rows:
+        if row["size"]:
+            domains.setdefault(row["size"], set()).add(row["category"])
+    dedicated = {size: categories for size, categories in domains.items() if size.isdigit() and len(categories) == 1}
+    return {row["brand"] for row in rows}, set(domains), category_hints(rows), dedicated
 
 
 def bounded_price(rd):

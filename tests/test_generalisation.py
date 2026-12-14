@@ -308,3 +308,33 @@ class ClauseBoundaries(Requests):
         prefix = "Loomsy claret-hued hoodie size M under"
         commits, product = self.ask(prefix + " 2000 for a gift")
         self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+
+class DedicatedSizes(Requests):
+    def test_inline_number_before_its_unit(self):
+        for brand, shade, number in [("Northweft", "raven", 30), ("Northweft", "azure", 32),
+                                     ("Northweft", "navey", 28), ("Tanaro", "neela", 34),
+                                     ("Tanaro", "nevi", 36)]:
+            for suffix in ClauseBoundaries.suffixes:
+                prefix = f"Can I get {brand} {shade}-{suffix} jeans {number}"
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(prefix + " inch waist under 2300 for travel")
+                    self.assertEqual(product["size"], str(number))
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+                    self.assertEqual(self.agent.parser.parse(prefix.split(), final=True).best["size"], str(number))
+
+    def test_typed_digits_do_not_need_an_extra_word(self):
+        for label in ("size:", "size=", "size-", "sz:", "sz=", "sz-"):
+            for number in (28, 30, 32, 34, 36):
+                prefix = f"Please show me Tanaro blue jeans {label}{number}"
+                with self.subTest(prefix=prefix):
+                    commits, product = self.ask(prefix + " for a hike on Sunday")
+                    self.assertEqual(product["size"], str(number))
+                    self.assertEqual(commits, [(len(prefix.split()), product["product_id"])])
+
+    def test_currency_and_wrong_family_are_not_units(self):
+        for text in ("blue jeans under 32", "jeans ₹32", "jeans 32 hundred", "sandals 32", "navy hoodie 32"):
+            self.assertIsNone(self.agent.parser.parse(text.split()).best["size"])
+        commits, product = self.ask("Find Northweft blue jeans under 32 hundred, waist 36")
+        self.assertEqual(product["size"], "36")
+        self.assertEqual([pid for _, pid in commits], [product["product_id"]])

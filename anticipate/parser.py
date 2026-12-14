@@ -70,9 +70,10 @@ class Reading:
 
 
 class Parser:
-    def __init__(self, brands, sizes, category_hints=None):
+    def __init__(self, brands, sizes, category_hints=None, dedicated_sizes=None):
         self.brands = {b.lower(): b for b in brands}
         self.category_hints = category_hints or {}
+        self.dedicated_sizes = dedicated_sizes or {}
         self.brand_first = {}
         for b in brands:
             parts = b.lower().split()
@@ -631,6 +632,15 @@ class Parser:
         after_no = after == "no" and "." in toks[end + 1].raw
         cue_after = (after in ("uk", "waist", "size", "number", "us", "inch", "inches", "in.") or after_no) and not toks[end].stop
         sval = str(int(value)) if value == int(value) else f"{value:g}"
+        if t == sval and t in self.dedicated_sizes and not toks[i].rupee:
+            # A category-specific numeral can supply its own unit right after the description.
+            if (not cue_before and mentions and mentions[-1].end == i - 1
+                    and mentions[-1].field in ("category", "brand", "colour")
+                    and after not in L.HI_PRICE_AFTER and not any(m.field == "size" for m in mentions)):
+                category = next((m.values for m in reversed(mentions) if m.field == "category"), None)
+                cue_before = category == self.dedicated_sizes[t]
+            if cue_before:
+                open_ = False
         looks_size = (sval in self.sizes or cue_before or cue_after) and value < 100
         if (cue_before or cue_after) and looks_size and not open_:
             if negated(i):
