@@ -92,3 +92,34 @@ class PriceWindows(Requests):
         _, first = self.ask(prefix + " rupees, running shoes")
         _, other = self.ask(prefix + " five hundred rupees, sneakers")
         self.assertNotEqual(first["brand"], other["brand"])
+
+
+class CategoryPhrases(Requests):
+    def test_unseen_compounds_in_ambiguous_pools(self):
+        for filters, category, head, descriptors in [
+            ("Loomsy white size M", "shirts", "top",
+             "stonewashed-linen pressed-poplin double-button slub-linen micro-poplin"),
+            ("Loomsy white size M", "t-shirts", "top",
+             "lineart-graphic paisley-print micro-ribbed scoop-neck twice-combed"),
+            ("Pacevo navy XXL", "hoodies", "top",
+             "heather-brushed contrast-hood heavyweight-kangaroo embossed-logo sherpa-hood"),
+            ("Pacevo navy XXL", "track pants", "bottoms",
+             "ankle-cuffed twin-drawcord extra-stretchy ultralight-elastic mesh-lightweight"),
+            ("Kudova navy UK 7", "sandals", "footwear",
+             "contoured-footbed river-trek arch-cushion beach-flip moulded-footbed"),
+            ("Tanaro maroon size XS", "kurtas", "wear",
+             "mirror-embroidery mulberry-silk hand-embroidery brocade-silk heritage-churidar"),
+        ]:
+            for descriptor in descriptors.split():
+                text = f"Show me {filters}, {descriptor} {head} for my cousin"
+                with self.subTest(text=text):
+                    commits, product = self.ask(text)
+                    self.assertEqual(product["category"], category)
+                    self.assertEqual(self.agent.outcome["status"], "exact")
+                    self.assertEqual([pid for _, pid in commits], [product["product_id"]])
+
+    def test_description_does_not_replace_an_explicit_category(self):
+        _, product = self.ask("Loomsy white shirt size M for winter wear")
+        self.assertEqual(product["category"], "shirts")
+        reading = self.agent.parser.parse("brushed footwear".split(), final=True)
+        self.assertIsNone(reading.constraints["category"])

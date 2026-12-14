@@ -68,8 +68,9 @@ class Reading:
 
 
 class Parser:
-    def __init__(self, brands, sizes):
+    def __init__(self, brands, sizes, category_hints=None):
         self.brands = {b.lower(): b for b in brands}
+        self.category_hints = category_hints or {}
         self.brand_first = {}
         for b in brands:
             parts = b.lower().split()
@@ -489,6 +490,15 @@ class Parser:
                     add_mention(Mention("category", {"shirts"}, i, i))
                 else:
                     add_mention(Mention("category", set(L.CATEGORY_WORDS[t]), i, i))
+
+            if i and t in self.category_hints and not toks[i - 1].stop:
+                modifier = toks[i - 1].text.rsplit("-", 1)[-1]
+                hint = self.category_hints[t].get(modifier)
+                if hint and not any(m.field == "category" and m.start > last_corr for m in mentions):
+                    if negated(i - 1):
+                        add_excluded("category", {hint}, i)
+                    else:
+                        add_mention(Mention("category", {hint}, i - 1, i))
 
             # sizes
             self._sizes(toks, i, final, mentions, used, negated, add_mention, add_excluded)

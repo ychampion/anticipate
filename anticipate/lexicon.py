@@ -8,6 +8,9 @@ Ambiguous words map to a *set* of values ("shoes" -> running shoes or sneakers).
 safe: it keeps every product the shopper might mean, so it can delay a commit but never cause a
 wrong one.
 """
+from collections import defaultdict
+
+from search import tokens
 
 # ---- categories -------------------------------------------------------------------------------
 # Single words that name a category on their own.
@@ -371,3 +374,32 @@ def _merge_extra():
 
 
 EXTRA_ADDED = _merge_extra()
+
+
+def category_hints(catalogue):
+    """Pair category-specific descriptors with familiar nouns in the same size family."""
+    modifiers, heads, sizes = defaultdict(set), defaultdict(set), defaultdict(set)
+    for first, (table, _) in CATEGORY_PHRASES.items():
+        for second, values in table.items():
+            if values:
+                modifiers[first].update(values)
+                if len(second) >= 3 and second not in CATEGORY_WORDS and second not in CATEGORY_PHRASES:
+                    heads[second].update(values)
+    for row in catalogue:
+        category = row["category"]
+        sizes[category].add(row["size"])
+        for word in tokens(row["title"] + " " + row["description"]):
+            modifiers[word].add(category)
+
+    reserved = set(COLOUR_WORDS) | set(CATEGORY_WORDS) | set(EN_UNITS) | PRICE_CUES | SIZE_CUES
+    reserved.update(word for row in catalogue for word in tokens(row["brand"]))
+    hints = {}
+    for head, categories in heads.items():
+        allowed = set().union(*(sizes[category] for category in categories))
+        family = {category for category, domain in sizes.items() if domain & allowed}
+        hints[head] = {}
+        for word, values in modifiers.items():
+            choices = values & family
+            if len(word) >= 4 and word not in reserved and len(choices) == 1:
+                hints[head][word] = next(iter(choices))
+    return hints

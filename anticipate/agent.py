@@ -10,14 +10,22 @@ Per request:
                    if the pool cannot answer
 """
 import os
+from functools import lru_cache
 
 from search import load_catalogue
 
 from .gate import Gate, can_anticipate, pending_correction, word_features
+from .lexicon import category_hints
 from .llm import Resolver
 from .parser import FIELDS, Parser
 
 POOL_K = 300          # products one pooled search may return
+
+
+@lru_cache(maxsize=1)
+def vocabulary():
+    rows = load_catalogue()
+    return {row["brand"] for row in rows}, {row["size"] for row in rows if row["size"]}, category_hints(rows)
 
 
 def bounded_price(rd):
@@ -70,8 +78,7 @@ def isolated_reading(candidates, rd):
 class Agent:
     def __init__(self, tools, gate=None, max_wasted=None):
         self.tools = tools
-        cat = load_catalogue()              # vocabulary only: brand and size names
-        self.parser = Parser({r["brand"] for r in cat}, {r["size"] for r in cat if r["size"]})
+        self.parser = Parser(*vocabulary())
         self.gate = gate or Gate()
         if max_wasted is None and os.environ.get("AGENTX_MAX_WASTED"):
             max_wasted = int(os.environ["AGENTX_MAX_WASTED"])
