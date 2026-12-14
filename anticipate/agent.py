@@ -12,7 +12,7 @@ Per request:
 import os
 from functools import lru_cache
 
-from search import load_catalogue
+from search import load_catalogue, tokens
 
 from .gate import Gate, can_anticipate, pending_correction, word_features
 from .lexicon import category_hints
@@ -60,19 +60,15 @@ def possible_targets(candidates, rd):
     return possible
 
 
-def isolated_reading(candidates, rd):
+def isolated_readings(candidates, rd):
     """At finish a reading must isolate a row without adding a brand or tightening the budget."""
     groups = {}
     for product in candidates:
         key = product["category"], product["colour"]
         groups.setdefault(key, []).append(product)
     singles = [group[0] for group in groups.values() if len(group) == 1]
-    if len(singles) == 1:
-        return singles[0]
     preferred = [product for product in singles if product["colour"] == rd.best["colour"]]
-    if len(preferred) == 1:
-        return preferred[0]
-    return None
+    return preferred or singles
 
 
 class Agent:
@@ -179,9 +175,12 @@ class Agent:
         if cands is not None and len(cands) == 1:
             return cands[0]["product_id"]
         if cands and c["colour"] and not pending_correction(rd):
-            match = isolated_reading(cands, rd)
-            if match:
-                return match["product_id"]
+            readings = isolated_readings(cands, rd)
+            if len(readings) == 1:
+                return readings[0]["product_id"]
+            if (readings and not c["category"] and c["max_price"] is not None and not rd.corrections
+                    and c["min_price"] is None and all(not item["size"] or c["size"] for item in readings)):
+                return self._fallback(rd, readings, use_budget=True)
         release_pool = None
         after_cue = {m.field for m in rd.mentions if m.start > rd.last_correction and not m.open}
         before_cue = {m.field for m in rd.mentions if m.end < rd.last_correction and not m.open}
@@ -332,7 +331,7 @@ class Agent:
         self.pool_key = key
         self.pool_truncated = len(self.pool) >= POOL_K
 
-    def _fallback(self, rd, cands):
+    def _fallback(self, rd, cands, use_budget=False):
         """The pool can't settle it: one search with every single-valued filter and the words as
         the query, dropping the least reliable filters if nothing matches (like the baseline)."""
         if not self._budget_left() and self.searches:
@@ -347,7 +346,16 @@ class Agent:
         text = " ".join(self.words[rd.restart_word:]) if rd.restart_at >= 0 else " ".join(self.words)
         if cands:                                     # several left: let keyword ranking choose
             ids = {p["product_id"] for p in cands}
-            hits = self._search(text, filters, 50)
+            if use_budget:
+                title_words = {word for item in cands for word in tokens(item["title"])}
+                title_words.difference_update(word for item in cands for field in FIELDS
+                                              for word in tokens(item[field]))
+                text = " ".join(word for word in tokens(text) if word in title_words)
+                if not text:
+                    return max(cands, key=lambda item: item["price"])["product_id"]
+            hits = self._search(text, filters, POOL_K if use_budget else 50)
+            if use_budget:
+                hits.sort(key=lambda hit: (hit["score"], hit["price"]), reverse=True)
             for h in hits:
                 if h["product_id"] in ids:
                     return h["product_id"]

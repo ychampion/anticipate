@@ -123,3 +123,45 @@ class CategoryPhrases(Requests):
         self.assertEqual(product["category"], "shirts")
         reading = self.agent.parser.parse("brushed footwear".split(), final=True)
         self.assertIsNone(reading.constraints["category"])
+
+    def test_consistent_noun_beats_a_material_or_style(self):
+        for head, filters, category, modifiers in [
+            ("bottoms", "Pacevo navy XXL", "track pants",
+             "woven-satin triple-brushed polka-print crush-linen pinwale-corduroy "
+             "double-quilted webbed-silk home-relaxed vintage-washed self-embroidery"),
+            ("pack", "Urbanyx red", "backpacks",
+             "weekender-cotton vegetable-leather carry-minimal cross-strap ripstop-fabric "
+             "foam-padded distressed-washed small-field secure-pocket camp-adjustable"),
+            ("phones", "Wavlo white", "headphones",
+             "bass-adjustable ultra-slim ventilated-leather braided-strap boosted-bass "
+             "low-profile-studio studio-wireless commute-bluetooth fold-flat hybrid-gaming"),
+        ]:
+            for modifier in modifiers.split():
+                text = f"I'm after {modifier} {head}, {filters} please"
+                with self.subTest(text=text):
+                    _, product = self.ask(text)
+                    self.assertEqual(self.agent.snapshot(True)["constraints"]["category"], [category])
+                    self.assertEqual(product["category"], category)
+
+
+class MissingNoun(Requests):
+    def test_budget_ties_stay_off_screen(self):
+        for filters, expected, words in [
+            ("Urbanyx navy XS under 3100", "jackets", "anorak blouson cagoule windshirt macintosh"),
+            ("Loomsy maroon M under 1000", "hoodies", "hoodjumper sweattop hoodup fleecezip kangaroo-top"),
+            ("Loomsy black XS under 2300", "dresses", "pinafore kaftan chemise minidress promwear"),
+            ("Kudova white UK 9 under 5700", "sneakers", "courtshoes streetkicks skate-shoes creepers plimsoll"),
+            ("Pacevo grey XS under 2500", "track pants", "jogpants leisurepants warmups athleisure-trousers sweats"),
+            ("Loomsy white XL under 1600", "shirts", "button-front dressshirt buttonthrough overshirts buttonup"),
+        ]:
+            for word in words.split():
+                text = f"Could you get me {word} from {filters} for an outing"
+                with self.subTest(text=text):
+                    commits, product = self.ask(text)
+                    self.assertEqual(commits, [])
+                    self.assertEqual(self.agent.outcome["status"], "several")
+                    self.assertEqual(product["category"], expected)
+
+    def test_title_evidence_outweighs_spending_the_budget(self):
+        _, product = self.ask("Urbanyx navy XS logo style under 3100")
+        self.assertEqual(product["category"], "hoodies")

@@ -378,13 +378,13 @@ EXTRA_ADDED = _merge_extra()
 
 def category_hints(catalogue):
     """Pair category-specific descriptors with familiar nouns in the same size family."""
-    modifiers, heads, sizes = defaultdict(set), defaultdict(set), defaultdict(set)
+    modifiers, heads, sizes = defaultdict(set), defaultdict(list), defaultdict(set)
     for first, (table, _) in CATEGORY_PHRASES.items():
         for second, values in table.items():
             if values:
                 modifiers[first].update(values)
                 if len(second) >= 3 and second not in CATEGORY_WORDS and second not in CATEGORY_PHRASES:
-                    heads[second].update(values)
+                    heads[second].append(values)
     for row in catalogue:
         category = row["category"]
         sizes[category].add(row["size"])
@@ -394,12 +394,18 @@ def category_hints(catalogue):
     reserved = set(COLOUR_WORDS) | set(CATEGORY_WORDS) | set(EN_UNITS) | PRICE_CUES | SIZE_CUES
     reserved.update(word for row in catalogue for word in tokens(row["brand"]))
     hints = {}
-    for head, categories in heads.items():
+    for head, examples in heads.items():
+        categories = set().union(*examples)
+        consistent = len(examples) > 1 and len(categories) == 1
         allowed = set().union(*(sizes[category] for category in categories))
         family = {category for category, domain in sizes.items() if domain & allowed}
         hints[head] = {}
         for word, values in modifiers.items():
             choices = values & family
+            if consistent and choices:
+                choices = categories
+            elif len(values) > 1:
+                choices &= categories
             if len(word) >= 4 and word not in reserved and len(choices) == 1:
                 hints[head][word] = next(iter(choices))
     return hints
