@@ -164,12 +164,12 @@ const REASON = {
   boundary:"this is a spot where people often take something back, and waiting costs just one word",
   pending:"a correction was just heard and its new value has not come yet"};
 
-let hist = [], commitAt = null, total = null, committed = null, searches = 0, revised = false, first = null, tail = "", mode = null;
+let hist = [], commitAt = null, total = null, committed = null, searches = 0, revised = false, first = null, tail = "", tailAt = 0, mode = null;
 
 function drawSentence() {
   const el = $("sentence");
   if (!hist.length && !tail) { el.innerHTML = '<p class="empty">Each word you say appears here with the number of products it leaves.</p>'; return; }
-  el.innerHTML = hist.map((h, i) => {
+  el.innerHTML = (tail ? hist.slice(0, tailAt) : hist).map((h, i) => {
     let cls = "w";
     if (h.n === 1) cls += " one";
     if (i === commitAt) cls += " hit";
@@ -212,7 +212,7 @@ function drawAnswer(s) {
     const early = total !== null ? total - (commitAt + 1) : null;
     a.innerHTML = '<h2>Answer</h2>' + productHTML(committed) +
       '<p class="when">' + (revised ? 'First shown ' + esc(first.title) + ' at word ' + (first.at + 1) + ', then changed when you corrected yourself. ' : '') +
-      (early === 0 ? 'Shown on the last word, once the change was heard.' : (revised ? 'Changed at word ' : 'Shown at word ') + (commitAt + 1) + (early !== null ? ', <strong>' + early + ' word' + (early === 1 ? "" : "s") + ' before you finished</strong>' : "") + '.') + '</p>' +
+      (early === 0 ? 'Shown on the last word.' : (revised ? 'Changed at word ' : 'Shown at word ') + (commitAt + 1) + (early !== null ? ', <strong>' + early + ' word' + (early === 1 ? "" : "s") + ' before you finished</strong>' : "") + '.') + '</p>' +
       (s && s.checkText ? '<p class="check">' + s.checkText + '</p>' : "");
     return;
   }
@@ -330,9 +330,9 @@ function play(text) {
     settle(await close());
   });
 }
-$("ask").onsubmit = e => { e.preventDefault(); play($("text").value); };
+$("ask").onsubmit = e => { e.preventDefault(); hush(); play($("text").value); };
 
-// Typing: a word is sent at the space after it, or after a short pause; a longer pause or Enter ends the request.
+// Typing and speech: a word is sent at the space after it, or after a short pause; a longer pause or Enter ends the request.
 // When something already sent was edited, the request is read again from the start, drawn in one go.
 const WORD_PAUSE = 250, END_PAUSE = 1200;
 function follow(id, ws, end) {
@@ -347,54 +347,61 @@ function follow(id, ws, end) {
     if (last) settle(last);
   });
 }
-$("text").oninput = () => {
-  if (listening) rec.stop();
-  const id = begin(), text = $("text").value, ws = split(text), whole = !ws.length || /\s$/.test(text);
-  if (!whole) {
-    tail = ws[ws.length - 1];
+function read(text, whole) {
+  const id = begin(), ws = split(text);
+  const known = hist.length === ws.length && hist.every((h, i) => h.w === ws[i]);
+  if (!whole && ws.length && !known) {
+    tail = ws[ws.length - 1]; tailAt = ws.length - 1;
     pauses.push(setTimeout(() => { tail = ""; follow(id, ws, false); }, WORD_PAUSE));
   }
   drawSentence();
-  follow(id, whole ? ws : ws.slice(0, -1), false);
+  follow(id, tail ? ws.slice(0, -1) : ws, false);
   if (ws.length) pauses.push(setTimeout(() => follow(id, ws, true), END_PAUSE));
-};
+}
+$("text").oninput = () => { hush(); read($("text").value, /\s$/.test($("text").value)); };
 $("text").onkeydown = e => {
   if (e.key !== "Enter" || e.isComposing) return;
-  e.preventDefault(); follow(begin(), split($("text").value), true);
+  e.preventDefault(); hush(); follow(begin(), split($("text").value), true);
 };
-document.querySelectorAll("#try button").forEach(b => b.onclick = () => { $("text").value = b.textContent; play(b.textContent); });
+document.querySelectorAll("#try button").forEach(b => b.onclick = () => { hush(); $("text").value = b.textContent; play(b.textContent); });
 
-// Voice: the browser's speech-to-text; each word is sent as soon as it is stable.
+// Voice: the browser's speech-to-text, read live like typing. It may rewrite words it has already given;
+// the request is then read again. The microphone turns off after a few seconds of silence.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) { $("mic").disabled = true; $("mic").title = "Speech needs Chrome or Edge"; }
-let rec = null, sent = 0, listening = false, failed = null;
+const MIC_OFF = 4000;
+let rec = null;
 const NO_SERVICE = "This browser blocks speech-to-text. Open this page in Chrome or Edge, with internet on, or type the request.";
 const SPEECH_ERRORS = {
   network: NO_SERVICE, "service-not-allowed": NO_SERVICE,
   "not-allowed": "The microphone is blocked. Allow it from the icon in the address bar, then press Speak again.",
   "audio-capture": "No microphone was found.",
   "no-speech": "Nothing was heard. Press Speak and try again."};
-$("mic").onclick = async () => {
-  if (listening) { rec.stop(); return; }
-  const id = begin();
-  await run(async () => clear(await open()));
-  sent = 0; failed = null; rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = true;
-  rec.onerror = ev => { failed = ev.error; };
-  rec.onresult = ev => {
-    if (id !== turn) return;   // typing or Play took over
-    const text = Array.from(ev.results).map(r => r[0].transcript).join(" ");
-    const ws = split(text);
-    const stable = ev.results[ev.results.length - 1].isFinal ? ws.length : ws.length - 1;
-    while (sent < stable) { const w = ws[sent++]; run(async () => { if (id === turn) take(w, await send(w)); }); }   // one at a time, in order
-    $("text").value = text;
+function micOff() { rec = null; $("mic").textContent = "Speak"; $("mic").classList.remove("on"); }
+function hush() { if (rec) { const r = rec; micOff(); r.abort(); } }   // typing or Play took over
+$("mic").onclick = () => {
+  if (rec) { rec.stop(); return; }
+  const me = rec = new SR();
+  let heard = "", failed = null, quiet = null;
+  begin(); $("text").value = ""; run(async () => clear(await open()));
+  me.lang = "en-IN"; me.interimResults = true; me.continuous = true;
+  me.onerror = ev => { failed = ev.error; };
+  me.onresult = ev => {
+    if (rec !== me) return;
+    const text = split(Array.from(ev.results).map(r => r[0].transcript).join(" ")).join(" ");
+    clearTimeout(quiet); quiet = setTimeout(() => me.stop(), MIC_OFF);
+    if (text === heard) return;
+    heard = text; $("text").value = text;
+    read(text, ev.results[ev.results.length - 1].isFinal);
   };
-  rec.onend = async () => { listening = false; $("mic").textContent = "Speak"; $("mic").classList.remove("on");
-    await chain;
-    if (id !== turn) return;
-    if (sent) return run(async () => settle(await close()));
-    $("answer").innerHTML = '<h2>Answer</h2><p class="idle">' + (SPEECH_ERRORS[failed] || SPEECH_ERRORS["no-speech"]) + '</p>';
+  me.onend = () => {
+    clearTimeout(quiet);
+    if (rec !== me) return;
+    micOff();
+    if (split(heard).length) { if (total === null) follow(begin(), split(heard), true); return; }
+    run(async () => { $("answer").innerHTML = '<h2>Answer</h2><p class="idle">' + (SPEECH_ERRORS[failed] || SPEECH_ERRORS["no-speech"]) + '</p>'; });
   };
-  rec.start(); listening = true; $("mic").textContent = "Stop"; $("mic").classList.add("on");
+  me.start(); $("mic").textContent = "Stop"; $("mic").classList.add("on");
 };
 // ?q=... plays a request on load, so a test case can be bookmarked or shared as a link
 const q0 = new URLSearchParams(location.search).get("q");
