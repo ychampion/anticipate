@@ -164,11 +164,11 @@ const REASON = {
   boundary:"this is a spot where people often take something back, and waiting costs just one word",
   pending:"a correction was just heard and its new value has not come yet"};
 
-let hist = [], commitAt = null, total = null, committed = null, searches = 0, revised = false, first = null;
+let hist = [], commitAt = null, total = null, committed = null, searches = 0, revised = false, first = null, tail = "", mode = null;
 
 function drawSentence() {
   const el = $("sentence");
-  if (!hist.length) { el.innerHTML = '<p class="empty">Each word you say appears here with the number of products it leaves.</p>'; return; }
+  if (!hist.length && !tail) { el.innerHTML = '<p class="empty">Each word you say appears here with the number of products it leaves.</p>'; return; }
   el.innerHTML = hist.map((h, i) => {
     let cls = "w";
     if (h.n === 1) cls += " one";
@@ -178,7 +178,7 @@ function drawSentence() {
     else if (h.n === 1 && commitAt === null) cls += " hold";
     const n = h.n === null ? "" : h.n;
     return '<span class="' + cls + '"><b>' + esc(h.w) + '</b><i class="mono">' + n + '</i></span>';
-  }).join("");
+  }).join("") + (tail ? '<span class="w late"><b>' + esc(tail) + '</b></span>' : "");   // the word being typed
 }
 
 function drawHeard(s) {
@@ -247,16 +247,20 @@ function drawWhy(s, word) {
   $("why").innerHTML = t;
 }
 
-async function start() {
+// each step is a request to the agent (open, send, close) and a function that draws its reply
+async function open() {
+  mode = $("mode").value;
+  await post("/mode", {min_ev: Number(mode)});
+  return post("/start");
+}
+function clear(s) {
   hist = []; commitAt = null; committed = null; total = null; revised = false; first = null;
-  await post("/mode", {min_ev: Number($("mode").value)});
-  const s = await post("/start");
   searches = s.searches; drawSentence(); drawHeard(s); drawAnswer(null); $("why").innerHTML = "";
   $("foot").textContent = "Searches this request: 0";
 }
 
-async function feed(word) {
-  const s = await post("/word", {word});
+const send = word => post("/word", {word});
+function take(word, s) {
   hist.push({w: word, n: s.candidates});
   if (s.out && s.out.commit) {
     if (committed && committed.product_id !== s.out.commit) {   // a correction moved the answer
@@ -270,8 +274,8 @@ async function feed(word) {
   $("foot").textContent = "Searches this request: " + s.searches + " · last word took " + s.ms + " ms";
 }
 
-async function finish() {
-  const s = await post("/finish");
+const close = () => post("/finish");
+function settle(s) {
   total = hist.length; drawHeard(s);
   const o = s.outcome || {status: "exact", misses: []};
   const p = s.final_product;
@@ -307,35 +311,94 @@ async function finish() {
 }
 
 const sleepMs = ms => new Promise(r => setTimeout(r, ms));
-async function play(text) {
-  const ws = text.trim().split(/\s+/).filter(Boolean); if (!ws.length) return;
-  $("play").disabled = true; await start();
-  for (const w of ws) { await feed(w); await sleepMs(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420); }
-  await finish(); $("play").disabled = false;
+const split = t => t.trim().split(/\s+/).filter(Boolean);
+// One agent, one request at a time: work runs in order, and newer input replaces older.
+let turn = 0, chain = Promise.resolve(), pauses = [];
+const run = job => { chain = chain.then(job).catch(() => { mode = null; $("why").textContent = "The demo server is not answering. Start it again, then retry."; }); return chain; };
+function begin() { pauses.forEach(clearTimeout); pauses = []; tail = ""; return ++turn; }
+
+function play(text) {
+  const ws = split(text); if (!ws.length) return;
+  const id = begin();
+  return run(async () => {
+    if (id !== turn) return;
+    clear(await open());
+    for (const w of ws) {
+      take(w, await send(w)); await sleepMs(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420);
+      if (id !== turn) return;
+    }
+    settle(await close());
+  });
 }
 $("ask").onsubmit = e => { e.preventDefault(); play($("text").value); };
+
+// Typing: a word is sent at the space after it, or after a short pause; a longer pause or Enter ends the request.
+// When something already sent was edited, the request is read again from the start, drawn in one go.
+const WORD_PAUSE = 250, END_PAUSE = 1200;
+function follow(id, ws, end) {
+  return run(async () => {
+    if (id !== turn) return;
+    const keep = total === null && mode === $("mode").value && hist.length <= ws.length && hist.every((h, i) => h.w === ws[i]);
+    const s = keep ? null : await open(), replies = [];
+    for (const w of ws.slice(keep ? hist.length : 0)) replies.push([w, await send(w)]);
+    const last = end && ws.length ? await close() : null;
+    if (s) clear(s);
+    replies.forEach(([w, r]) => take(w, r));
+    if (last) settle(last);
+  });
+}
+$("text").oninput = () => {
+  if (listening) rec.stop();
+  const id = begin(), text = $("text").value, ws = split(text), whole = !ws.length || /\s$/.test(text);
+  if (!whole) {
+    tail = ws[ws.length - 1];
+    pauses.push(setTimeout(() => { tail = ""; follow(id, ws, false); }, WORD_PAUSE));
+  }
+  drawSentence();
+  follow(id, whole ? ws : ws.slice(0, -1), false);
+  if (ws.length) pauses.push(setTimeout(() => follow(id, ws, true), END_PAUSE));
+};
+$("text").onkeydown = e => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault(); follow(begin(), split($("text").value), true);
+};
 document.querySelectorAll("#try button").forEach(b => b.onclick = () => { $("text").value = b.textContent; play(b.textContent); });
 
 // Voice: the browser's speech-to-text; each word is sent as soon as it is stable.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) { $("mic").disabled = true; $("mic").title = "Speech needs Chrome or Edge"; }
-let rec = null, sent = 0, listening = false;
+let rec = null, sent = 0, listening = false, failed = null;
+const NO_SERVICE = "This browser blocks speech-to-text. Open this page in Chrome or Edge, with internet on, or type the request.";
+const SPEECH_ERRORS = {
+  network: NO_SERVICE, "service-not-allowed": NO_SERVICE,
+  "not-allowed": "The microphone is blocked. Allow it from the icon in the address bar, then press Speak again.",
+  "audio-capture": "No microphone was found.",
+  "no-speech": "Nothing was heard. Press Speak and try again."};
 $("mic").onclick = async () => {
   if (listening) { rec.stop(); return; }
-  await start(); sent = 0; rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = true;
-  rec.onresult = async ev => {
+  const id = begin();
+  await run(async () => clear(await open()));
+  sent = 0; failed = null; rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.continuous = true;
+  rec.onerror = ev => { failed = ev.error; };
+  rec.onresult = ev => {
+    if (id !== turn) return;   // typing or Play took over
     const text = Array.from(ev.results).map(r => r[0].transcript).join(" ");
-    const ws = text.trim().split(/\s+/).filter(Boolean);
+    const ws = split(text);
     const stable = ev.results[ev.results.length - 1].isFinal ? ws.length : ws.length - 1;
-    for (; sent < stable; sent++) await feed(ws[sent]);
+    while (sent < stable) { const w = ws[sent++]; run(async () => { if (id === turn) take(w, await send(w)); }); }   // one at a time, in order
     $("text").value = text;
   };
-  rec.onend = async () => { listening = false; $("mic").textContent = "Speak"; $("mic").classList.remove("on"); await finish(); };
+  rec.onend = async () => { listening = false; $("mic").textContent = "Speak"; $("mic").classList.remove("on");
+    await chain;
+    if (id !== turn) return;
+    if (sent) return run(async () => settle(await close()));
+    $("answer").innerHTML = '<h2>Answer</h2><p class="idle">' + (SPEECH_ERRORS[failed] || SPEECH_ERRORS["no-speech"]) + '</p>';
+  };
   rec.start(); listening = true; $("mic").textContent = "Stop"; $("mic").classList.add("on");
 };
 // ?q=... plays a request on load, so a test case can be bookmarked or shared as a link
 const q0 = new URLSearchParams(location.search).get("q");
-if (q0) { $("text").value = q0; play(q0); } else start();
+if (q0) { $("text").value = q0; play(q0); } else run(async () => clear(await open()));
 </script>
 </body>
 </html>
