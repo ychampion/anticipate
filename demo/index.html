@@ -277,6 +277,7 @@ async function finish() {
   const p = s.final_product;
   const NAMES = {category:"category", colour:"colour", size:"size", brand:"brand", max_price:"budget", min_price:"minimum price"};
   if (o.status === "unknown" || !p) {
+    $("why").innerHTML = "";
     $("answer").innerHTML = '<h2>Answer</h2><p class="idle">' + (o.status === "unknown" ?
       "No category, colour, size, brand or budget was heard, so there is nothing to search on." : "No product matches.") + '</p>';
     return;
@@ -296,6 +297,10 @@ async function finish() {
       "Checked against all " + total + " words: confirmed.";
     drawAnswer(s);
   } else {
+    $("why").textContent = o.status === "closest" ?
+      "The request is complete and no product fits all of it, so the agent shows the closest one and says what it misses." :
+      o.status === "several" ? "The request is complete and " + o.fits + " products still fit it." :
+      "The request is complete, so there is nothing left to wait for.";
     const head = o.status === "closest" ? "Closest match" : o.status === "several" ? "One of " + o.fits : "Answer after the full request";
     $("answer").innerHTML = '<h2>' + head + '</h2>' + productHTML(p) + (note ? '<p class="check">' + note + '</p>' : "");
   }
